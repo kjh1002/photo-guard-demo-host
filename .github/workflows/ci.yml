@@ -1,0 +1,67 @@
+# web 린트·빌드 + server 정적검사·시험 → main push면 서버 배포 (be 의 Caddy가 /opt/photoguard/demo/web/dist 를 서빙)
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: web
+        working-directory: web
+        run: npm ci && npm run lint && npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: web/dist
+          retention-days: 3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: server
+        working-directory: server
+        run: |
+          pip install -q -r requirements-dev.txt
+          ruff check .
+          bandit -q -r . -x ./tests
+          if [ -d tests ]; then pytest -q; else echo "no tests yet"; fi
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-demo
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: web/dist
+      - name: SSH key
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "${{ vars.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Sync
+        run: |
+          rsync -az --delete --exclude .env --exclude data --exclude .venv --exclude __pycache__ --exclude .pytest_cache \
+            -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
+            server scripts compose.yaml "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:/opt/photoguard/demo/"
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
+            web/dist/ "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:/opt/photoguard/demo/web/dist/"
+      - name: Deploy
+        run: |
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}" \
+            "sh /opt/photoguard/demo/scripts/deploy.sh"

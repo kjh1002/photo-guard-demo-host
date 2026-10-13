@@ -1,0 +1,23 @@
+# 가상 알림장(제휴사 데모). 게이트웨이 compose 프로젝트(be)의 edge 망(be_edge)에 합류하고, be 의 Caddy가
+# https://demo-203-0-113-38.sslip.io 의 /api 를 demo-host:8000 으로 넘긴다. 정적 React(web/dist)도 그 Caddy가 서빙한다
+# (be .env 의 DEMO_WEB_DIST). 비밀은 .env 에서만 읽는다 (.env.example). 포트는 어디에도 노출하지 않는다.
+services:
+  demo-host:
+    build: ./server
+    restart: unless-stopped
+    env_file: .env
+    # Dockerfile 의 USER 와 무관하게 비루트 uid 고정. ./data 는 이 uid 소유여야 한다 (scripts/deploy.sh 가 chown)
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 128
+    volumes:
+      - ./data:/data   # SQLite(DATABASE_PATH) + 사진(PHOTO_DIR)
+    networks: [default, be_edge]
+
+networks:
+  be_edge:
+    external: true   # photo-guard-be/compose.yaml 의 edge 망 (고정 이름 be_edge)

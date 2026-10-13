@@ -41,5 +41,5 @@
 ## 콜백 처리 규칙 (연동가이드 §4)
 타임스탬프 ±300초 → 서명(`v1=HMAC-SHA256(webhook_secret, ts + "." + payload_bytes)`) → `partner_id` → 헤더 `PhotoGuard-Delivery-Id == payload.delivery_id == payload.session_id` → 사진 sha256·길이 → `deliveries(partner_id, delivery_id)` UNIQUE + 내용 해시 비교(다른 내용 409) → 사진 파일 저장 + 슬롯 연결 **한 트랜잭션** → ACK.
 
-## 시드 (`python -m server.seed`)
+## 시드 (`python -m app.seed` (server/ 디렉터리에서))
 반 "무지개반", 교사 `teacher`(비밀번호 환경변수 `SEED_PASSWORD`), 원아 하늘·서준·다은·지우·민준, 학부모 `parent-haneul`(동의), `parent-seojun`(**미선택 → 로그인 시 모달**), `parent-daeun`(거부). 지우·민준은 학부모 미가입.

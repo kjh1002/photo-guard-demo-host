@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../api/client'
+import type { ReturnInfo } from '../api/types'
+import { ErrorNote, Loading, Page } from '../ui'
+import { errMsg } from '../lib'
+
+/* 게이트웨이 복귀: /photoguard/return?photoguard_session=&photoguard_result=&photoguard_state= (경로 또는 #/photoguard/return) */
+export function ReturnPage() {
+  // 쿼리는 첫 렌더에서만 읽고 바로 주소를 정리한다
+  const params = useRef(new URLSearchParams(location.search))
+  const [info, setInfo] = useState<ReturnInfo | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const check = async () => {
+    const p = params.current
+    setBusy(true); setErr(null)
+    try {
+      setInfo(await api.photoguardReturn({
+        photoguard_session: p.get('photoguard_session') ?? '',
+        photoguard_result: p.get('photoguard_result') ?? '',
+        photoguard_state: p.get('photoguard_state') ?? '',
+      }))
+    } catch (e) { setErr(errMsg(e)) } finally { setBusy(false) }
+  }
+  useEffect(() => {
+    check()
+    if (location.search || location.pathname !== '/') history.replaceState(null, '', '/#/photoguard/return')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const back = info ? (info.kind === 'album' ? `#/t/albums/${info.target_id}` : `#/t/notes/${info.target_id}`) : '#/t/albums'
+  const backLabel = info?.kind === 'note' ? '알림장 작성으로 돌아가기' : '앨범 작성으로 돌아가기'
+
+  let view: { big: string; title: string; desc: string; cls: string; retry?: boolean }
+  if (err) view = { big: '!', title: '복귀 정보를 확인하지 못했어요', desc: err, cls: 'bad' }
+  else if (!info) view = { big: '…', title: '확인 중', desc: '', cls: '' }
+  else if (info.stored) view = { big: '✓', title: '사진을 받았어요', desc: `${info.kind === 'album' ? `앨범 ${info.slot}번 자리` : '알림장'}에 가린 사진이 들어왔어요.`, cls: 'ok' }
+  else if (info.result === 'delivered' || info.result === 'delivery_unknown')
+    view = { big: '…', title: '확인 중이에요', desc: '사진지킴이가 보낸 사진이 아직 도착하지 않았어요. 잠시 후 새로고침해 주세요.', cls: 'warn', retry: true }
+  else if (info.result === 'failed') view = { big: '×', title: '사진을 받지 못했어요', desc: '사진지킴이에서 처리가 실패했어요. 다시 시도해 주세요.', cls: 'bad' }
+  else if (info.result === 'cancelled') view = { big: '–', title: '취소했어요', desc: '사진을 추가하지 않았어요.', cls: '' }
+  else view = { big: '⌛', title: '시간이 지났어요', desc: '사진지킴이 세션이 만료됐어요. 다시 시도해 주세요.', cls: 'warn' }
+
+  return (
+    <Page title="사진지킴이에서 돌아왔어요">
+      {!info && !err ? <Loading /> : (
+        <div className="result">
+          <div className="big" aria-hidden="true">{view.big}</div>
+          <h3>{view.title}</h3>
+          {view.cls === 'bad' ? <ErrorNote msg={view.desc} /> : view.desc && <p className={`note ${view.cls}`}>{view.desc}</p>}
+          <div className="actions">
+            {view.retry && <button className="btn" onClick={check} disabled={busy}>새로고침</button>}
+            <a className="btn primary" href={back}>{backLabel}</a>
+          </div>
+        </div>
+      )}
+    </Page>
+  )
+}
