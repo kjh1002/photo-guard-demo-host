@@ -24,7 +24,7 @@ fi
 chmod 600 .env
 
 # 컨테이너는 uid 10001(compose user:)로 돌고 /data 에만 쓴다
-mkdir -p data/photos web/dist
+sudo -n mkdir -p data/photos web/dist
 sudo -n chown -R 10001:10001 data
 
 docker compose up -d --build --remove-orphans
