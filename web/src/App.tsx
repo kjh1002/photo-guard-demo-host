@@ -41,7 +41,7 @@ export default function App() {
           {nav.map(([p, label]) => <a key={p} href={'#' + p} className={route.startsWith(p) ? 'on' : ''}>{label}</a>)}
         </nav>
         <div className="user">
-          <span className="chip accent">{me.class_name}</span>
+          <span>{me.class_name}</span>
           <span>{me.name} {me.role === 'teacher' ? '선생님' : '학부모'}</span>
           <button className="btn sm ghost" onClick={logout}>로그아웃</button>
         </div>
