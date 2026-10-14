@@ -1,0 +1,33 @@
+# 데모 엣지: TLS 종단(Let's Encrypt 자동 발급, SITE_ADDRESS가 *.localhost면 내부 CA), 정적 React(web/dist), /api → demo-host.
+# 게이트웨이 레포 deploy/Caddyfile의 데모 사이트 블록을 옮겨 온 것 (헤더·CSP·캐시 규칙 동일). SITE_ADDRESS는 .env에서 compose가 넣는다.
+# Cloudflare 프록시를 앞에 두는 경우: SSL 모드 Full (strict). 인증서 발급은 HTTP 검증으로 프록시를 통과한다.
+{$SITE_ADDRESS:demo.localhost} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		# 검색엔진·봇 색인 금지 (robots.txt와 함께)
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+		-Server
+	}
+
+	handle /api/* {
+		# 클라이언트 IP·프로토콜은 X-Forwarded-For/Proto로 전달하고, demo-host는 이 망(FORWARDED_ALLOW_IPS)에서 온 것만 신뢰한다
+		reverse_proxy demo-host:8000
+	}
+
+	handle {
+		root * /srv/web
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		# 게이트웨이 복귀 URL만 SPA 폴백 (그 외 경로는 파일이 없으면 404)
+		handle /photoguard/return {
+			try_files {path} /index.html
+		}
+		file_server
+	}
+}

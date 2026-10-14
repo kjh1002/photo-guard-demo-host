@@ -1,11 +1,15 @@
-# 가상 알림장(제휴사 데모). 게이트웨이 compose 프로젝트(be)의 edge 망(be_edge)에 합류하고, be 의 Caddy가
-# https://demo.photo-guard.cloud 의 /api 를 demo-host:8000 으로 넘긴다. 정적 React(web/dist)도 그 Caddy가 서빙한다
-# (be .env 의 DEMO_WEB_DIST). 비밀은 .env 에서만 읽는다 (.env.example). 포트는 어디에도 노출하지 않는다.
+# 가상 알림장(제휴사 데모). 게이트웨이와 별도 서버에서 독립 기동: caddy(TLS·정적 React·/api 프록시) + demo-host(FastAPI).
+# 비밀·호스트명은 .env 에서만 읽는다 (.env.example). 서비스 포트는 caddy의 80·443 외에 노출하지 않는다.
+# 이미지는 다이제스트로 고정한다 (SW 공급망 보안 가이드라인). 컨테이너마다 메모리·프로세스 수 상한.
 services:
   demo-host:
     build: ./server
     restart: unless-stopped
     env_file: .env
+    environment:
+      # X-Forwarded-* 는 이 compose 의 edge 망(caddy)에서 온 것만 신뢰한다. 게이트웨이 compose(172.30.250.0/24)와
+      # 다른 대역이라 같은 PC 에서 둘을 함께 띄워도 충돌하지 않는다
+      FORWARDED_ALLOW_IPS: 172.30.251.0/24
     # Dockerfile 의 USER 와 무관하게 비루트 uid 고정. ./data 는 이 uid 소유여야 한다 (scripts/deploy.sh 가 chown)
     user: "10001:10001"
     read_only: true
@@ -16,8 +20,32 @@ services:
     pids_limit: 128
     volumes:
       - ./data:/data   # SQLite(DATABASE_PATH) + 사진(PHOTO_DIR)
-    networks: [default, be_edge]
+    networks: [edge]
+
+  caddy:
+    image: caddy:2-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-demo.localhost}  # 비어 있으면 내부 CA 로컬 기동 (Caddy는 빈 값에 기본값을 적용하지 않으므로 여기서 채운다)
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy:/etc/caddy:ro   # 디렉터리째 마운트 (파일 하나만 마운트하면 rsync 교체 후 옛 inode를 본다)
+      - ./web/dist:/srv/web:ro   # CI 가 빌드해 놓는 정적 React
+      - caddy_data:/data         # 발급받은 인증서
+      - caddy_config:/config
+    networks: [edge]
+    depends_on: [demo-host]
 
 networks:
-  be_edge:
-    external: true   # photo-guard-be/compose.yaml 의 edge 망 (고정 이름 be_edge)
+  edge:
+    ipam:
+      config: [{subnet: 172.30.251.0/24}]
+
+volumes:
+  caddy_data:
+  caddy_config:

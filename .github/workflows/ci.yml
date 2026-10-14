@@ -1,4 +1,4 @@
-# web 린트·빌드 + server 정적검사·시험 → main push면 서버 배포 (be 의 Caddy가 /opt/photoguard/demo/web/dist 를 서빙)
+# web 린트·빌드 + server 정적검사·시험 → main push면 데모 서버(vars.DEPLOY_HOST)로 배포. 정적 파일은 데모 compose 의 caddy 가 서빙
 name: ci
 on:
   push:
@@ -58,7 +58,7 @@ jobs:
         run: |
           rsync -az --delete --exclude .env --exclude data --exclude .venv --exclude __pycache__ --exclude .pytest_cache \
             -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
-            server scripts compose.yaml "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:/opt/photoguard/demo/"
+            server deploy scripts compose.yaml "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:/opt/photoguard/demo/"
           rsync -az --delete -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
             web/dist/ "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:/opt/photoguard/demo/web/dist/"
       - name: Deploy
