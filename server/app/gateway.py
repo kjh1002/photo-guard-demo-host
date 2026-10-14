@@ -45,6 +45,8 @@ def session_status(session_id: str) -> str:
     try:
         r = httpx.get(f"{s.photoguard_api_base}/api/v1/sessions/{session_id}",
                       headers={"Authorization": f"Bearer {s.photoguard_api_key}"}, timeout=10.0)
+        if r.status_code == 404:  # 게이트웨이가 보관 기간이 지나 지운 세션 → 만료로 본다
+            return "expired"
         data = r.json() if r.status_code == 200 else {}
         if not isinstance(data.get("state"), str):
             log.warning("gateway session status failed status=%d", r.status_code)

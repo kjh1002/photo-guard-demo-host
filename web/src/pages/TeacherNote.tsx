@@ -110,7 +110,7 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
         <div>
           <div className="head"><h3>사진 <span className="hint">(1장)</span></h3>{nid && <button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button>}</div>
           <div className="slots" style={{ marginTop: 8, maxWidth: 220 }}>
-            <Slot p={slot} label="" busy={busy || !childId || !!pg.open} onAdd={addPhoto} onRemove={removePhoto} onRefresh={reload}
+            <Slot p={slot} label="" busy={busy || !childId || !!pg.open} onAdd={addPhoto} onRemove={removePhoto} onRefresh={() => { if (nid) pg.sync(nid) }}
               popup={pg.open ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
           </div>
           {!childId && <p className="hint">원아를 먼저 선택하면 사진을 추가할 수 있어요.</p>}

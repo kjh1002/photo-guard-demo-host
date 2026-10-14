@@ -25,22 +25,26 @@ export function openPopup(): Window | null {
   return win
 }
 
-type Open = { win: Window; state: string; target_id: string; slot: number | null }
+type Open = { win: Window; target_id: string; slot: number | null }
 type Target = { target_id: string; slot?: number }
 
 export function usePhotoguardPopup(kind: 'album' | 'note', reload: () => void, onError: (m: string) => void, onNotice: (m: string) => void) {
   const [open, setOpen] = useState<Open | null>(null)
   const cur = useRef<Open | null>(null)
 
-  // 끝내기: 복귀 방송을 받았으면 그대로, 결과 없이 닫혔으면 서버에 상태 동기화
-  const finish = useCallback((sync: boolean) => {
+  // 서버가 게이트웨이 상태를 읽어 칸을 맞춘다(팝업이 결과 없이 닫혔거나 칸이 pending으로 남았을 때)
+  const sync = useCallback((target_id: string, slot?: number) =>
+    api.photoguardSync({ kind, target_id, slot }).then((r) => { if (r.hint) onNotice(`사진지킴이가 아직 ${r.hint}이에요. 잠시 후 새로고침해 주세요.`) }, (e) => onError(errMsg(e))).finally(reload),
+  [kind, reload, onError, onNotice])
+
+  // 끝내기: 복귀 방송을 받았으면 그대로, 결과 없이 닫혔으면 동기화
+  const finish = useCallback((synced: boolean) => {
     const o = cur.current
     if (!o) return
     cur.current = null
     setOpen(null)
-    if (!sync) { reload(); return }
-    api.photoguardSync(o.state).then((r) => { if (r.hint) onNotice(`사진지킴이 결과를 ${r.hint}이에요. 잠시 후 새로고침해 주세요.`) }, (e) => onError(errMsg(e))).finally(reload)
-  }, [reload, onError, onNotice])
+    if (synced) reload(); else sync(o.target_id, o.slot ?? undefined)
+  }, [reload, sync])
 
   // 팝업의 복귀 화면이 보내는 결과. 같은 출처만 받고, 모양도 확인한다
   useEffect(() => {
@@ -48,7 +52,7 @@ export function usePhotoguardPopup(kind: 'album' | 'note', reload: () => void, o
     ch.onmessage = (e: MessageEvent) => {
       if ((e.origin && e.origin !== location.origin) || !isReturnMsg(e.data)) return
       const o = cur.current
-      if (o && e.data.kind === kind && String(e.data.target_id) === o.target_id && (e.data.slot ?? null) === o.slot) finish(false)
+      if (o && e.data.kind === kind && String(e.data.target_id) === o.target_id && (e.data.slot ?? null) === o.slot) finish(true)
       else reload()
     }
     return () => ch.close()
@@ -57,7 +61,7 @@ export function usePhotoguardPopup(kind: 'album' | 'note', reload: () => void, o
   // 팝업이 (결과 방송 없이) 닫혔는지 1초마다 확인
   useEffect(() => {
     if (!open) return
-    const t = setInterval(() => { if (cur.current === open && open.win.closed) finish(true) }, 1000)
+    const t = setInterval(() => { if (cur.current === open && open.win.closed) finish(false) }, 1000)
     return () => clearInterval(t)
   }, [open, finish])
 
@@ -65,18 +69,18 @@ export function usePhotoguardPopup(kind: 'album' | 'note', reload: () => void, o
   const launch = async (win: Window | null, begin: () => Promise<Target>) => {
     try {
       const t = await begin()
-      const { url, state } = await api.photoguardStart({ kind, ...t })
+      const { url } = await api.photoguardStart({ kind, ...t })
       if (!win) { // 팝업 차단 → 예전처럼 이 창에서 연다
         onNotice('팝업이 차단되어 이 창에서 사진지킴이를 열어요.')
         setTimeout(() => window.location.assign(url), 800)
         return
       }
       win.location.href = url
-      cur.current = { win, state, target_id: String(t.target_id), slot: t.slot ?? null }
+      cur.current = { win, target_id: String(t.target_id), slot: t.slot ?? null }
       setOpen(cur.current)
     } catch (e) { win?.close(); throw e }
   }
   const focus = () => open?.win.focus()
-  const cancel = () => { open?.win.close(); finish(true) }
-  return { open, launch, focus, cancel }
+  const cancel = () => { open?.win.close(); finish(false) }
+  return { open, launch, focus, cancel, sync }
 }

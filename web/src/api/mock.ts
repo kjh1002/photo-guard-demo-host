@@ -260,7 +260,7 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
   }
   if (path === '/api/photoguard/sync' && method === 'POST') {
     if (!teacher) return err(403, 'forbidden', '교사만 할 수 있어요.')
-    const s = [...sessions.values()].find((x) => x.state === b.state)
+    const s = [...sessions.values()].reverse().find((x) => x.kind === b.kind && x.target_id === b.target_id && x.slot === (b.kind === 'album' ? Number(b.slot) : null))
     if (!s) return err(404, 'not_found', '찾을 수 없어요.')
     const slot = findSlot(s)
     // 복귀 없이 팝업이 닫힘 → 목에서는 게이트웨이가 취소한 것으로 본다(실서버는 상태 조회 API로 확인)

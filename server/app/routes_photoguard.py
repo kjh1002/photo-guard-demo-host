@@ -33,7 +33,9 @@ class StartIn(Strict):
 
 
 class SyncIn(Strict):
-    state: str = Field(min_length=1, max_length=128)
+    kind: Literal["album", "note"]
+    target_id: int
+    slot: int | None = Field(None, ge=1, le=5)
 
 
 @router.post("/photoguard/start")
@@ -68,7 +70,7 @@ def start(body: StartIn, user: User = Depends(require_teacher), db: Session = De
         mark_replaced(db, note.session_id)
         remove_photo(db, note.photo_id)
         note.photo_id, note.photo_state, note.session_id = None, "pending", created["session_id"]
-    return {"url": created["url"], "state": nonce}  # state: 팝업이 결과 없이 닫혔을 때 /photoguard/sync 에 쓴다
+    return {"url": created["url"]}
 
 
 @router.post("/photoguard/callback")
@@ -179,22 +181,32 @@ def _slot_state(db: Session, gs: GatewaySession) -> str:
 
 @router.post("/photoguard/sync")
 def sync(body: SyncIn, user: User = Depends(require_teacher), db: Session = Depends(get_db)):
-    """팝업이 복귀 없이 닫혔을 때: 게이트웨이 상태 조회(§5)로 칸을 맞춘다. 저장 여부는 여전히 콜백 기록 기준."""
-    gs = db.scalar(select(GatewaySession).where(GatewaySession.state_nonce == body.state))
+    """팝업이 복귀 없이 닫혔거나 칸이 pending으로 남았을 때: 게이트웨이 상태 조회(§5)로 칸을 맞춘다.
+    저장 여부는 여전히 콜백 기록 기준. 이 화면에 살아 있는 팝업이 없는데 게이트웨이가 아직 created/opened면 취소로 본다
+    (칸을 비우고 세션을 닫아 이후 콜백은 409 → 게이트웨이가 failed로 기록)."""
+    if body.kind == "album":
+        if body.slot is None:
+            raise AppError(422, "INVALID_INPUT", "입력값을 확인해 주세요.")
+        album_for(db, user, body.target_id)  # 내 반의 대상이 아니면 404
+        ap = db.get(AlbumPhoto, (body.target_id, body.slot))
+        session_id = ap.session_id if ap else None
+    else:
+        session_id = note_for(db, user, body.target_id)[0].session_id
+    gs = db.get(GatewaySession, session_id) if session_id else None
     if gs is None:
         raise not_found()
-    if gs.kind == "album":  # 내 반의 대상이 아니면 404
-        album_for(db, user, gs.target_id)
-    else:
-        note_for(db, user, gs.target_id)
     hint = None
     if not _stored(db, gs) and gs.status == "created":
         state = gateway.session_status(gs.session_id)
         if state in RESET_RESULTS:
             _reset(db, gs, state)
+        elif state in ("created", "opened"):
+            _reset(db, gs, "cancelled")
+        elif state == "processing":
+            hint = "처리 중"
         elif state in ("delivered", "delivery_unknown"):
             hint = "확인 중"  # 콜백이 아직 안 왔을 수 있다 → pending 유지, 교사가 새로고침
-        elif state not in GATEWAY_STATES:
+        else:
             log.warning("gateway unknown state session=%s", gs.session_id[:64])
     out = {"kind": gs.kind, "target_id": gs.target_id, "slot": gs.slot, "slot_state": _slot_state(db, gs)}
     return {**out, "hint": hint} if hint else out

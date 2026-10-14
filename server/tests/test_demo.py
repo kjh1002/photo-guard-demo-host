@@ -181,19 +181,18 @@ def test_callback_rejects_tampering(client, fake_gateway):
 
 # --- 팝업이 결과 없이 닫힘 → /photoguard/sync ---
 @pytest.mark.parametrize("gw_state, slot_state, hint", [
-    ("created", "pending", None), ("opened", "pending", None), ("processing", "pending", None),
+    ("created", "empty", None), ("opened", "empty", None), ("processing", "pending", "처리 중"),
     ("delivered", "pending", "확인 중"), ("delivery_unknown", "pending", "확인 중"),
     ("cancelled", "empty", None), ("expired", "empty", None), ("failed", "empty", None),
 ])
 def test_sync_maps_gateway_state(client, fake_gateway, monkeypatch, gw_state, slot_state, hint):
     h = login(client, "teacher")
     album_id = client.post("/api/albums", json={}, headers=h).json()["album_id"]
-    r = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id, "slot": 4}, headers=h)
-    state = r.json()["state"]
-    assert state == fake_gateway[-1]["state"]
+    client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id, "slot": 4}, headers=h)
     asked = []
     monkeypatch.setattr(gateway, "session_status", lambda sid: asked.append(sid) or gw_state)
-    r = client.post("/api/photoguard/sync", json={"state": state}, headers=h)
+    body = {"kind": "album", "target_id": album_id, "slot": 4}
+    r = client.post("/api/photoguard/sync", json=body, headers=h)
     assert r.status_code == 200, r.text
     expected = {"kind": "album", "target_id": album_id, "slot": 4, "slot_state": slot_state}
     assert r.json() == ({**expected, "hint": hint} if hint else expected)
@@ -201,7 +200,7 @@ def test_sync_maps_gateway_state(client, fake_gateway, monkeypatch, gw_state, sl
     assert client.get(f"/api/albums/{album_id}").json()["photos"][3]["state"] == slot_state
     # 종결됐으면 다시 조회하지 않는다(세션 closed); 콜백도 더 받지 않는다
     if slot_state == "empty":
-        client.post("/api/photoguard/sync", json={"state": state}, headers=h)
+        assert client.post("/api/photoguard/sync", json=body, headers=h).status_code == 404  # 칸이 비어 세션 없음
         assert len(asked) == 1
         photo = jpeg(b"\x06")
         assert post_callback(client, payload_for(fake_gateway[-1], [], "group", photo), photo).status_code == 409
@@ -211,16 +210,17 @@ def test_sync_stored_note_skips_gateway_and_rejects_others(client, fake_gateway,
     h = login(client, "teacher")
     seojun = _child_id(client, "서준")
     note_id = client.post("/api/notes", json={"child_id": seojun}, headers=h).json()["note_id"]
-    state = client.post("/api/photoguard/start", json={"kind": "note", "target_id": note_id}, headers=h).json()["state"]
+    client.post("/api/photoguard/start", json={"kind": "note", "target_id": note_id}, headers=h)
+    body = {"kind": "note", "target_id": note_id}
     monkeypatch.setattr(gateway, "session_status", lambda sid: pytest.fail("저장된 세션은 조회하지 않는다"))
     photo = jpeg(b"\x07")
     assert post_callback(client, payload_for(fake_gateway[-1], [str(seojun)], "individual", photo), photo).status_code == 200
-    r = client.post("/api/photoguard/sync", json={"state": state}, headers=h)
+    r = client.post("/api/photoguard/sync", json=body, headers=h)
     assert r.json() == {"kind": "note", "target_id": note_id, "slot": None, "slot_state": "stored"}
-    assert client.post("/api/photoguard/sync", json={"state": "nope"}, headers=h).status_code == 404
-    assert client.post("/api/photoguard/sync", json={"state": state}, headers=ORIGIN).status_code == 403  # CSRF 없음
-    assert client.post("/api/photoguard/sync", json={"state": state}, headers=login(client, "teacher-other")).status_code == 404
-    assert client.post("/api/photoguard/sync", json={"state": state}, headers=login(client, "parent-haneul")).status_code == 403
+    assert client.post("/api/photoguard/sync", json={**body, "target_id": 9999}, headers=h).status_code == 404
+    assert client.post("/api/photoguard/sync", json=body, headers=ORIGIN).status_code == 403  # CSRF 없음
+    assert client.post("/api/photoguard/sync", json=body, headers=login(client, "teacher-other")).status_code == 404
+    assert client.post("/api/photoguard/sync", json=body, headers=login(client, "parent-haneul")).status_code == 403
 
 
 # --- 알림장 ---

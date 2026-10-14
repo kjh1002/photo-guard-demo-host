@@ -111,7 +111,7 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
           <p className="hint">"사진 추가"를 누르면 우리반 사진지킴이가 팝업으로 열려요. 사진을 올리면 팝업이 닫히고 가린 사진이 여기 들어와요.</p>
           <div className="slots" style={{ marginTop: 8 }}>
             {data.photos.map((p) => (
-              <Slot key={p.slot} p={p} busy={busy || !!pg.open} onAdd={() => addPhoto(p.slot)} onRemove={() => removePhoto(p.slot)} onRefresh={reload}
+              <Slot key={p.slot} p={p} busy={busy || !!pg.open} onAdd={() => addPhoto(p.slot)} onRemove={() => removePhoto(p.slot)} onRefresh={() => pg.sync(id, p.slot)}
                 popup={pg.open?.slot === p.slot ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
             ))}
           </div>
@@ -162,7 +162,7 @@ export function Slot({ p, busy, onAdd, onRemove, onRefresh, label, popup }: {
   }
   if (p.state === 'pending') {
     return (
-      <div className="slot pending"><span className="n">{n}</span><div className="spinner" />사진지킴이에서 처리 중…<button className="btn sm" onClick={onRefresh} disabled={busy}>새로고침</button></div>
+      <div className="slot pending"><span className="n">{n}</span><div className="spinner" />사진지킴이에서 처리 중…<button className="btn sm" onClick={onRefresh} disabled={busy}>상태 확인</button></div>
     )
   }
   return (
