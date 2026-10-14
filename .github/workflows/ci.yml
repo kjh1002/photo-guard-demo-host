@@ -59,7 +59,7 @@ jobs:
           rsync -az --delete --exclude .env --exclude data --exclude .venv --exclude __pycache__ --exclude .pytest_cache \
             -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
             server deploy scripts compose.yaml "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:/opt/photoguard/demo/"
-          rsync -az --delete -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
+          rsync -az --delete --mkpath -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
             web/dist/ "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:/opt/photoguard/demo/web/dist/"
       - name: Deploy
         run: |
