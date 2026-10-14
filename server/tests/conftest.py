@@ -41,6 +41,8 @@ def _seeded():
         db.flush()
         db.add(Guardian(user_id=u.id, child_id=other.id))
         db.add(Consent(user_id=u.id, child_id=other.id, face_share="granted"))
+        db.add(User(role="teacher", login_id="teacher-other", password_hash=seed.hash_password(PASSWORD),
+                    name="다른 반 교사", class_name="해바라기반"))
 
 
 @pytest.fixture

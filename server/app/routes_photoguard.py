@@ -16,12 +16,13 @@ from app.auth import AppError, conflict, not_found, require_teacher
 from app.config import get_settings
 from app.models import Album, AlbumPhoto, Child, Delivery, GatewaySession, Note, Photo, User, get_db
 from app.routes_auth import Strict, consent_of_child
-from app.routes_content import draft_album, draft_note, mark_replaced, photo_path, remove_photo
+from app.routes_content import album_for, draft_album, draft_note, mark_replaced, note_for, photo_path, remove_photo
 
 router = APIRouter()
 log = logging.getLogger("demo")
 RESULTS = Literal["delivered", "delivery_unknown", "failed", "cancelled", "expired"]
 RESET_RESULTS = {"failed", "cancelled", "expired"}
+GATEWAY_STATES = {"created", "opened", "processing", "delivered", "delivery_unknown", *RESET_RESULTS}
 JPEG_MAGIC = b"\xff\xd8\xff"
 
 
@@ -29,6 +30,10 @@ class StartIn(Strict):
     kind: Literal["album", "note"]
     target_id: int
     slot: int | None = Field(None, ge=1, le=5)
+
+
+class SyncIn(Strict):
+    state: str = Field(min_length=1, max_length=128)
 
 
 @router.post("/photoguard/start")
@@ -63,7 +68,7 @@ def start(body: StartIn, user: User = Depends(require_teacher), db: Session = De
         mark_replaced(db, note.session_id)
         remove_photo(db, note.photo_id)
         note.photo_id, note.photo_state, note.session_id = None, "pending", created["session_id"]
-    return {"url": created["url"]}
+    return {"url": created["url"], "state": nonce}  # state: 팝업이 결과 없이 닫혔을 때 /photoguard/sync 에 쓴다
 
 
 @router.post("/photoguard/callback")
@@ -142,14 +147,54 @@ def gateway_return(photoguard_session: str = Query(max_length=128), photoguard_r
     gs = db.get(GatewaySession, photoguard_session)
     if gs is None or gs.state_nonce != photoguard_state:
         raise not_found()
-    stored = db.scalar(select(Delivery.id).where(Delivery.partner_id == get_settings().photoguard_partner_id,
-                                                 Delivery.delivery_id == gs.session_id)) is not None
+    stored = _stored(db, gs)
     if not stored and photoguard_result in RESET_RESULTS and gs.status == "created":
-        gs.status = photoguard_result
-        target = _target(db, gs)
-        if isinstance(target, AlbumPhoto):
-            db.delete(target)
-        elif target is not None:
-            target.photo_state, target.session_id = "empty", None
+        _reset(db, gs, photoguard_result)
     # delivery_unknown: pending 유지 — 화면은 "확인 중", 교사가 새로고침하거나 다시 시도한다
     return {"kind": gs.kind, "target_id": gs.target_id, "slot": gs.slot, "result": photoguard_result, "stored": stored}
+
+
+def _stored(db: Session, gs: GatewaySession) -> bool:
+    return db.scalar(select(Delivery.id).where(Delivery.partner_id == get_settings().photoguard_partner_id,
+                                               Delivery.delivery_id == gs.session_id)) is not None
+
+
+def _reset(db: Session, gs: GatewaySession, result: str) -> None:
+    """게이트웨이가 종결(취소·만료·실패)한 세션: 세션 닫고 칸 비움."""
+    gs.status = result
+    target = _target(db, gs)
+    if isinstance(target, AlbumPhoto):
+        db.delete(target)
+        db.flush()
+    elif target is not None:
+        target.photo_state, target.session_id = "empty", None
+
+
+def _slot_state(db: Session, gs: GatewaySession) -> str:
+    if gs.kind == "album":
+        ap = db.get(AlbumPhoto, (gs.target_id, gs.slot))
+        return ap.state if ap else "empty"
+    return db.get(Note, gs.target_id).photo_state
+
+
+@router.post("/photoguard/sync")
+def sync(body: SyncIn, user: User = Depends(require_teacher), db: Session = Depends(get_db)):
+    """팝업이 복귀 없이 닫혔을 때: 게이트웨이 상태 조회(§5)로 칸을 맞춘다. 저장 여부는 여전히 콜백 기록 기준."""
+    gs = db.scalar(select(GatewaySession).where(GatewaySession.state_nonce == body.state))
+    if gs is None:
+        raise not_found()
+    if gs.kind == "album":  # 내 반의 대상이 아니면 404
+        album_for(db, user, gs.target_id)
+    else:
+        note_for(db, user, gs.target_id)
+    hint = None
+    if not _stored(db, gs) and gs.status == "created":
+        state = gateway.session_status(gs.session_id)
+        if state in RESET_RESULTS:
+            _reset(db, gs, state)
+        elif state in ("delivered", "delivery_unknown"):
+            hint = "확인 중"  # 콜백이 아직 안 왔을 수 있다 → pending 유지, 교사가 새로고침
+        elif state not in GATEWAY_STATES:
+            log.warning("gateway unknown state session=%s", gs.session_id[:64])
+    out = {"kind": gs.kind, "target_id": gs.target_id, "slot": gs.slot, "slot_state": _slot_state(db, gs)}
+    return {**out, "hint": hint} if hint else out

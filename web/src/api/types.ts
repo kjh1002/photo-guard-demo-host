@@ -79,3 +79,12 @@ export interface ReturnInfo {
   result: ReturnResult
   stored: boolean
 }
+
+// 팝업이 복귀 없이 닫혔을 때 서버가 게이트웨이 상태로 칸을 맞춘 결과
+export interface SyncInfo {
+  kind: 'album' | 'note'
+  target_id: string
+  slot: number | null
+  slot_state: SlotState
+  hint?: string
+}

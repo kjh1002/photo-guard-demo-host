@@ -1,5 +1,5 @@
 import { CONSENT_TEXT, CONSENT_TEXT_VERSION } from '../consentText'
-import type { Album, AlbumRow, Child, ClassChild, Consent, FaceShare, Me, Note, NoteRow, ReturnInfo } from './types'
+import type { Album, AlbumRow, Child, ClassChild, Consent, FaceShare, Me, Note, NoteRow, ReturnInfo, SyncInfo } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -75,7 +75,8 @@ export const api = {
 
   classChildren: () => get<ClassChild[]>('/api/class/children'),
   photoguardStart: (b: { kind: 'album' | 'note'; target_id: string; slot?: number }) =>
-    post<{ url: string }>('/api/photoguard/start', b),
+    post<{ url: string; state: string }>('/api/photoguard/start', b),
+  photoguardSync: (state: string) => post<SyncInfo>('/api/photoguard/sync', { state }),
   photoguardReturn: (params: { photoguard_session: string; photoguard_result: string; photoguard_state: string }) =>
     get<ReturnInfo>('/api/photoguard/return' + q(params)),
 }

@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import type { Note } from '../api/types'
 import { ConsentChip, ErrorNote, Loading, Page, StatusChip } from '../ui'
 import { errMsg, fmtDate, go, titleOr, useLoad } from '../lib'
+import { openPopup, usePhotoguardPopup } from '../photoguard'
 import { Slot } from './TeacherAlbum'
 
 export function TeacherNotes() {
@@ -28,10 +29,12 @@ export function TeacherNotes() {
 
 const BODY_MAX = 5000
 
-/* id=null이면 새 알림장: 첫 저장·사진 추가·보내기 때 POST /api/notes 로 만든다(원아가 필요해서) */
+/* id=null이면 새 알림장: 첫 저장·사진 추가·보내기 때 POST /api/notes 로 만든다(원아가 필요해서).
+   만든 뒤에는 주소만 바꾸고 화면은 그대로 둔다(다시 마운트되면 팝업 추적이 끊긴다) */
 export function TeacherNoteCompose({ id }: { id: string | null }) {
+  const [nid, setNid] = useState(id)
   const { data: children } = useLoad(() => api.classChildren(), [])
-  const { data, error, reload } = useLoad<Note | null>(() => (id ? api.note(id) : Promise.resolve(null)), [id])
+  const { data, error, reload } = useLoad<Note | null>(() => (nid ? api.note(nid) : Promise.resolve(null)), [nid])
   const [childId, setChildId] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -42,9 +45,10 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
   useEffect(() => {
     if (data && !loaded.current) { loaded.current = true; setChildId(data.child.child_id); setTitle(data.title); setBody(data.body) }
   }, [data])
+  const pg = usePhotoguardPopup('note', reload, setErr, setMsg)
 
   if (error) return <Page title="알림장"><ErrorNote msg={error} /></Page>
-  if (id && !data) return <Page title="알림장"><Loading /></Page>
+  if (nid && !data) return <Page title="알림장"><Loading /></Page>
 
   const draft = !data || data.status === 'draft'
   const pending = data?.photo_state === 'pending'
@@ -54,25 +58,22 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
     setBusy(true); setErr(null); setMsg(null)
     try { await fn() } catch (e) { setErr(errMsg(e)) } finally { setBusy(false) }
   }
-  // 저장하고 note_id를 돌려준다(없으면 생성 후 주소 교체)
+  // 저장하고 note_id를 돌려준다(없으면 생성 후 주소만 교체)
   const persist = async () => {
-    if (id) { await api.updateNote(id, { title, body }); return id }
+    if (nid) { await api.updateNote(nid, { title, body }); return nid }
     if (!childId) throw new Error('원아를 선택해 주세요.')
     const r = await api.createNote({ child_id: childId, title, body })
+    setNid(r.note_id)
+    history.replaceState(null, '', `#/t/notes/${r.note_id}`)
     return r.note_id
   }
-  const save = () => run(async () => {
-    const nid = await persist()
-    if (nid !== id) location.replace(`#/t/notes/${nid}`)
-    else setMsg('임시저장했어요.')
-  })
-  const send = () => run(async () => { const nid = await persist(); await api.sendNote(nid); go('/t/notes') })
-  const addPhoto = () => run(async () => {
-    const nid = await persist()
-    const { url } = await api.photoguardStart({ kind: 'note', target_id: nid })
-    window.location.assign(url)
-  })
-  const removePhoto = () => run(async () => { if (id) { await api.deleteNotePhoto(id); reload() } })
+  const save = () => run(async () => { await persist(); setMsg('임시저장했어요.') })
+  const send = () => run(async () => { const n = await persist(); await api.sendNote(n); go('/t/notes') })
+  const addPhoto = () => {
+    const win = openPopup() // 클릭 즉시(동기) 열어야 팝업 차단에 걸리지 않는다
+    run(() => pg.launch(win, async () => ({ target_id: await persist() })))
+  }
+  const removePhoto = () => run(async () => { if (nid) { await api.deleteNotePhoto(nid); reload() } })
 
   if (data && !draft) {
     return (
@@ -95,7 +96,7 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
     <Page title="알림장 작성" right={<a className="btn sm" href="#/t/notes">목록</a>}>
       <div className="compose">
         <label>원아
-          <select value={childId} onChange={(e) => setChildId(e.target.value)} disabled={!!id} required>
+          <select value={childId} onChange={(e) => setChildId(e.target.value)} disabled={!!nid} required>
             <option value="">원아를 선택하세요</option>
             {children?.map((c) => <option key={c.child_id} value={c.child_id}>{c.name}</option>)}
           </select>
@@ -107,9 +108,10 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
           <span className="counter">{body.length.toLocaleString()} / {BODY_MAX.toLocaleString()}</span>
         </label>
         <div>
-          <div className="head"><h3>사진 <span className="hint">(1장)</span></h3>{id && <button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button>}</div>
+          <div className="head"><h3>사진 <span className="hint">(1장)</span></h3>{nid && <button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button>}</div>
           <div className="slots" style={{ marginTop: 8, maxWidth: 220 }}>
-            <Slot p={slot} label="" busy={busy || !childId} onAdd={addPhoto} onRemove={removePhoto} onRefresh={reload} />
+            <Slot p={slot} label="" busy={busy || !childId || !!pg.open} onAdd={addPhoto} onRemove={removePhoto} onRefresh={reload}
+              popup={pg.open ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
           </div>
           {!childId && <p className="hint">원아를 먼저 선택하면 사진을 추가할 수 있어요.</p>}
         </div>

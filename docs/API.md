@@ -35,8 +35,12 @@
   - `POST /api/notes` `{child_id, title?, body?}` → 201 `{note_id}` (draft)
   - `GET /api/notes` → 전체, `GET /api/notes/{id}`, `PUT /api/notes/{id}`, `POST /api/notes/{id}/send`
 - 게이트웨이
-  - `POST /api/photoguard/start` `{kind:"album"|"note", target_id, slot?}` → `{url}`. 서버가 게이트웨이 `POST /api/v1/sessions`를 호출(앨범: `modes:["group"]`, children=반 전체(동의 상태 매핑: granted/denied/행 없음→unknown); 알림장: `modes:["individual"]`, children=[대상 원아]). `state`=무작위 nonce(서버가 세션↔대상 매핑 보관). 슬롯 상태 `pending`.
+  - `POST /api/photoguard/start` `{kind:"album"|"note", target_id, slot?}` → `{url, state}`. 서버가 게이트웨이 `POST /api/v1/sessions`를 호출(앨범: `modes:["group"]`, children=반 전체(동의 상태 매핑: granted/denied/행 없음→unknown); 알림장: `modes:["individual"]`, children=[대상 원아]). `state`=무작위 nonce(서버가 세션↔대상 매핑 보관, 화면은 `sync`에만 쓴다). 슬롯 상태 `pending`.
   - `GET /api/photoguard/return?photoguard_session=&photoguard_result=&photoguard_state=` → `{kind, target_id, slot, result, stored:boolean}` (stored는 콜백 수신 기록 기준)
+  - `POST /api/photoguard/sync` `{state}` → `{kind, target_id, slot, slot_state:"empty"|"pending"|"stored", hint?}`. 팝업이 복귀 없이 닫혔을 때 호출. 내 반 대상이 아니거나 모르는 nonce면 404. 세션이 아직 `created`이고 콜백 기록이 없으면 게이트웨이 `GET /api/v1/sessions/{id}`(연동가이드 §5)로 상태를 읽어 `cancelled/expired/failed`→칸 비움·세션 종결, `created/opened/processing`→pending 유지, `delivered/delivery_unknown`→pending 유지 + `hint:"확인 중"`(콜백이 곧 올 수 있음). 저장 여부는 항상 콜백 기록으로만 확정한다.
+
+## 팝업 흐름 (PG 결제창 방식)
+"사진 추가" 클릭 → 화면이 **클릭 핸들러 안에서 동기로** `window.open('', 'photoguard', 'popup,…')`을 연 뒤 `start`를 호출하고 팝업을 `url`로 보낸다(차단되면 안내 후 현재 창에서 이동). 게이트웨이는 팝업 안에서 끝나면 등록된 `return_url`로 이동하고, 복귀 화면(`/photoguard/return`)은 `GET /api/photoguard/return`으로 결과를 확인한 뒤 `BroadcastChannel('photoguard-return')`에 `{kind, target_id, slot, result, stored}`를 보내고 `window.close()`한다(닫히지 않으면 결과 화면 + "이 창을 닫아 주세요" 안내, 열어 준 창이 없으면 예전처럼 결과 화면 + 돌아가기). 본창은 방송을 받으면 앨범·알림장을 다시 읽고, 팝업이 방송 없이 닫히면(1초마다 `closed` 확인) `sync`로 칸을 맞춘다. 게이트웨이 쪽 변경은 없다.
 
 ## 콜백 처리 규칙 (연동가이드 §4)
 타임스탬프 ±300초 → 서명(`v1=HMAC-SHA256(webhook_secret, ts + "." + payload_bytes)`) → `partner_id` → 헤더 `PhotoGuard-Delivery-Id == payload.delivery_id == payload.session_id` → 사진 sha256·길이 → `deliveries(partner_id, delivery_id)` UNIQUE + 내용 해시 비교(다른 내용 409) → 사진 파일 저장 + 슬롯 연결 **한 트랜잭션** → ACK.

@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import type { AlbumPhoto } from '../api/types'
 import { ErrorNote, Loading, Page, StatusChip } from '../ui'
 import { errMsg, exposedLabel, fmtDate, go, titleOr, useLoad } from '../lib'
+import { openPopup, usePhotoguardPopup } from '../photoguard'
 
 export function TeacherAlbums() {
   const { data, error } = useLoad(() => api.albums(), [])
@@ -52,6 +53,7 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
     // 서버 값은 처음 한 번만 폼에 넣는다(새로고침 때 입력 중인 글이 지워지지 않게)
     if (data && !loaded.current) { loaded.current = true; setTitle(data.title); setBody(data.body) }
   }, [data])
+  const pg = usePhotoguardPopup('album', reload, setErr, setMsg)
 
   if (error) return <Page title="앨범"><ErrorNote msg={error} /></Page>
   if (!data) return <Page title="앨범"><Loading /></Page>
@@ -69,11 +71,13 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
     await api.sendAlbum(id)
     go('/t/albums')
   })
-  const addPhoto = (slot: number) => run(async () => {
-    await api.updateAlbum(id, { title, body }) // 게이트웨이로 떠나기 전에 글을 보관
-    const { url } = await api.photoguardStart({ kind: 'album', target_id: id, slot })
-    window.location.assign(url)
-  })
+  const addPhoto = (slot: number) => {
+    const win = openPopup() // 클릭 즉시(동기) 열어야 팝업 차단에 걸리지 않는다
+    run(() => pg.launch(win, async () => {
+      await api.updateAlbum(id, { title, body }) // 게이트웨이로 보내기 전에 글을 보관
+      return { target_id: id, slot }
+    }))
+  }
   const removePhoto = (slot: number) => run(async () => { await api.deleteAlbumPhoto(id, slot); reload() })
 
   if (!draft) {
@@ -104,9 +108,12 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
 
         <div>
           <div className="head"><h3>사진 <span className="hint">(최대 5장)</span></h3><button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button></div>
-          <p className="hint">"사진 추가"를 누르면 우리반 사진지킴이에서 사진을 올리고 돌아와요. 동의하지 않은 아이 얼굴은 가려진 채 들어와요.</p>
+          <p className="hint">"사진 추가"를 누르면 우리반 사진지킴이가 팝업으로 열려요. 사진을 올리면 팝업이 닫히고 가린 사진이 여기 들어와요.</p>
           <div className="slots" style={{ marginTop: 8 }}>
-            {data.photos.map((p) => <Slot key={p.slot} p={p} busy={busy} onAdd={() => addPhoto(p.slot)} onRemove={() => removePhoto(p.slot)} onRefresh={reload} />)}
+            {data.photos.map((p) => (
+              <Slot key={p.slot} p={p} busy={busy || !!pg.open} onAdd={() => addPhoto(p.slot)} onRemove={() => removePhoto(p.slot)} onRefresh={reload}
+                popup={pg.open?.slot === p.slot ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
+            ))}
           </div>
         </div>
 
@@ -133,10 +140,18 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
   )
 }
 
-export function Slot({ p, busy, onAdd, onRemove, onRefresh, label }: {
+export function Slot({ p, busy, onAdd, onRemove, onRefresh, label, popup }: {
   p: AlbumPhoto; busy: boolean; onAdd: () => void; onRemove: () => void; onRefresh: () => void; label?: string
+  popup?: { focus: () => void; cancel: () => void } // 이 칸의 사진지킴이 팝업이 열려 있음
 }) {
   const n = label ?? `${p.slot}`
+  if (popup) {
+    return (
+      <div className="slot pending"><span className="n">{n}</span><div className="spinner" />처리 중 — 팝업에서 진행해 주세요
+        <div className="actions"><button className="btn sm" onClick={popup.focus}>팝업 다시 보기</button><button className="btn sm ghost" onClick={popup.cancel}>취소</button></div>
+      </div>
+    )
+  }
   if (p.state === 'stored' && p.photo_id) {
     return (
       <div className="slot stored">

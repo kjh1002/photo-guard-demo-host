@@ -3,7 +3,7 @@
 import type { Album, AlbumRow, Child, Consent, FaceShare, Me, Note, NoteRow, ReturnResult, SlotState } from './types.ts'
 
 type Res = { status: number; body?: unknown; headers?: Record<string, string> }
-type Session = { kind: 'album' | 'note'; target_id: string; slot: number | null; state: string }
+type Session = { kind: 'album' | 'note'; target_id: string; slot: number | null; state: string; result?: ReturnResult }
 
 const CONSENT_TEXT = `[얼굴 노출 동의 안내]
 1. 선생님이 알림장·앨범에 올리는 사진은 '우리반 사진지킴이'를 거쳐 처리됩니다.
@@ -72,7 +72,7 @@ const noteDetail = (n: NoteRec, teacher: boolean): Note => ({
   photo_id: n.photo.state === 'stored' ? n.photo.photo_id : null, exposed: n.photo.exposed.length > 0,
 })
 
-// 가짜 "게이트웨이" 화면: 결과를 골라 복귀 URL로 돌아간다
+// 가짜 "게이트웨이" 화면: 결과를 골라 복귀 URL로 돌아간다 (팝업 안에서 열리면 그 팝업이 /photoguard/return 으로 이동한다)
 function gatewayPage(sid: string) {
   const s = sessions.get(sid)
   if (!s) return { status: 404, body: 'no session', headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
@@ -256,13 +256,24 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
     Object.assign(slot, { photo_id: null, state: 'pending', exposed: [] })
     const sid = nid('s')
     sessions.set(sid, s)
-    return json({ url: `/__mock_gateway/${sid}` })
+    return json({ url: `/__mock_gateway/${sid}`, state: s.state })
+  }
+  if (path === '/api/photoguard/sync' && method === 'POST') {
+    if (!teacher) return err(403, 'forbidden', '교사만 할 수 있어요.')
+    const s = [...sessions.values()].find((x) => x.state === b.state)
+    if (!s) return err(404, 'not_found', '찾을 수 없어요.')
+    const slot = findSlot(s)
+    // 복귀 없이 팝업이 닫힘 → 목에서는 게이트웨이가 취소한 것으로 본다(실서버는 상태 조회 API로 확인)
+    if (slot?.state === 'pending' && !s.result) Object.assign(slot, { state: 'empty' })
+    const hint = s.result === 'delivery_unknown' && slot?.state === 'pending' ? { hint: '확인 중' } : {}
+    return json({ kind: s.kind, target_id: s.target_id, slot: s.slot, slot_state: slot?.state ?? 'empty', ...hint })
   }
   if (path === '/api/photoguard/return' && method === 'GET') {
     const sid = u.searchParams.get('photoguard_session') ?? ''
     const s = sessions.get(sid)
     if (!s || s.state !== u.searchParams.get('photoguard_state')) return err(400, 'bad_state', '복귀 정보가 맞지 않아요.')
     const result = u.searchParams.get('photoguard_result') as ReturnResult
+    s.result = result
     const slot = findSlot(s)
     if (result === 'delivered' && slot?.state === 'pending') storePhoto(s)
     if (['failed', 'cancelled', 'expired'].includes(result) && slot?.state === 'pending') Object.assign(slot, { state: 'empty' })

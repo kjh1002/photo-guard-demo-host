@@ -39,6 +39,22 @@ def create_session(class_name: str, modes: list[str], state: str, children: list
     return {"session_id": data["session_id"], "url": data["url"]}
 
 
+def session_status(session_id: str) -> str:
+    """GET /api/v1/sessions/{id} → state (연동가이드 §5). 팝업이 결과 없이 닫혔을 때 슬롯을 맞추는 데 쓴다."""
+    s = get_settings()
+    try:
+        r = httpx.get(f"{s.photoguard_api_base}/api/v1/sessions/{session_id}",
+                      headers={"Authorization": f"Bearer {s.photoguard_api_key}"}, timeout=10.0)
+        data = r.json() if r.status_code == 200 else {}
+        if not isinstance(data.get("state"), str):
+            log.warning("gateway session status failed status=%d", r.status_code)
+            raise AppError(502, "UPSTREAM", "사진지킴이에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.")
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("gateway unreachable error=%s", type(exc).__name__)
+        raise AppError(502, "UPSTREAM", "사진지킴이에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.") from None
+    return data["state"]
+
+
 async def _part_bytes(value) -> bytes:
     """multipart 파트의 원본 바이트. filename 없는 파트는 str로 디코딩되므로 UTF-8로 되돌린다 (송신 불변식)."""
     if isinstance(value, UploadFile):
