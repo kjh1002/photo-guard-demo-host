@@ -17,7 +17,7 @@ Register the demo as a partner on the gateway and put the issued values into $PW
   cd /opt/photoguard/be && docker compose run --rm --no-deps -T \\
     -e PG_CLI_URL="postgresql+psycopg://svc_cli:\$(grep ^SVC_CLI_DB_PASSWORD= .env | cut -d= -f2-)@postgres/\$(grep ^POSTGRES_DB= .env | cut -d= -f2-)" \\
     api python -m app.cli create-partner --name "가상 알림장(데모)" --env live \\
-    --callback https://demo-203-0-113-38.sslip.io/api/photoguard/callback --return https://demo-203-0-113-38.sslip.io/photoguard/return
+    --callback https://demo.photo-guard.cloud/api/photoguard/callback --return https://demo.photo-guard.cloud/photoguard/return
 MSG
     exit 1
 fi
