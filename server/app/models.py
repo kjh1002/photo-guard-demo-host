@@ -78,7 +78,8 @@ class Album(Base):
 
 
 class AlbumPhoto(Base):
-    """앨범 슬롯(1..5). 행 없음 = empty."""
+    """앨범 사진. slot은 앨범 안 등록 순번(1부터 증가, 비워져도 번호를 재사용하지 않는다).
+    행이 있는 것만 화면에 등록순으로 보인다."""
 
     __tablename__ = "album_photos"
     album_id: Mapped[int] = mapped_column(ForeignKey("albums.id"), primary_key=True)

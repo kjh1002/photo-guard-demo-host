@@ -2,6 +2,7 @@
 export type FaceShare = 'granted' | 'denied'
 export type ChildFaceShare = FaceShare | 'unknown'
 export type SlotState = 'empty' | 'pending' | 'stored' | 'failed'
+export type PhotoState = 'pending' | 'stored' // 앨범 사진 행은 이 둘뿐 (취소·실패·삭제는 행이 사라진다)
 export type DocStatus = 'draft' | 'sent'
 export type ReturnResult = 'delivered' | 'delivery_unknown' | 'failed' | 'cancelled' | 'expired'
 
@@ -35,10 +36,11 @@ export interface AlbumRow {
   photo_count: number
   pending_count?: number // 교사 목록의 처리 중 사진 수(서버가 주면 표시)
 }
+// 앨범 사진은 등록순 목록. slot은 앨범 안 순번(증가만, 재사용 없음)이고 화면 번호는 목록 순서로 매긴다
 export interface AlbumPhoto {
   slot: number
   photo_id: string | null
-  state?: SlotState // 교사 응답에만
+  state?: SlotState // 교사 응답에만 (앨범: pending|stored, 알림장 칸: empty 포함)
   exposed: Child[]
 }
 export interface Album {
@@ -47,6 +49,7 @@ export interface Album {
   body: string
   status?: DocStatus
   sent_at: string | null
+  max_photos?: number // 교사 응답에만
   photos: AlbumPhoto[]
 }
 

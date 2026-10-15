@@ -50,7 +50,7 @@ export function ReturnPage() {
   let view: { big: string; title: string; desc: string; cls: string; retry?: boolean }
   if (err) view = { big: '!', title: '복귀 정보를 확인하지 못했어요', desc: err, cls: 'bad' }
   else if (!info) view = { big: '…', title: '확인 중', desc: '', cls: '' }
-  else if (info.stored) view = { big: '✓', title: '사진을 받았어요', desc: `${info.kind === 'album' ? `앨범 ${info.slot}번 자리` : '알림장'}에 가린 사진이 들어왔어요.`, cls: 'ok' }
+  else if (info.stored) view = { big: '✓', title: '사진을 받았어요', desc: `${info.kind === 'album' ? '앨범' : '알림장'}에 가린 사진이 들어왔어요.`, cls: 'ok' }
   else if (info.result === 'delivered' || info.result === 'delivery_unknown')
     view = { big: '…', title: '확인 중이에요', desc: '사진지킴이가 보낸 사진이 아직 도착하지 않았어요. 잠시 후 새로고침해 주세요.', cls: 'warn', retry: true }
   else if (info.result === 'failed') view = { big: '×', title: '사진을 받지 못했어요', desc: '사진지킴이에서 처리가 실패했어요. 다시 시도해 주세요.', cls: 'bad' }

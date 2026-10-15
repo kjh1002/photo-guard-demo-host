@@ -92,6 +92,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 @media (max-width: 767px) { .slots { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 479px) { .slots { grid-template-columns: 1fr; } }
 .slots > .slot:only-child { grid-column: 1 / -1; } /* 알림장: 사진 1장짜리 */
+.slots > .slot.add:only-child { grid-column: auto; } /* 앨범: 첫 '사진 추가' 칸은 한 칸 크기 그대로 */
 .slot { border: 1px dashed var(--line-strong); border-radius: var(--radius); aspect-ratio: 4 / 3; display: grid; place-content: center; gap: 8px; justify-items: center; text-align: center; padding: 12px; background: var(--surface-2); position: relative; font-size: 13px; color: var(--ink-2); }
 .slot.stored { border-style: solid; border-color: var(--line); padding: 0; display: block; overflow: hidden; background: var(--surface); }
 .slot.stored img { width: 100%; height: 100%; object-fit: cover; display: block; }

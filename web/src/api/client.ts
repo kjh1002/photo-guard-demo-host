@@ -74,8 +74,9 @@ export const api = {
   sendNote: (id: string) => post<{ ok: boolean }>(`/api/notes/${id}/send`),
 
   classChildren: () => get<ClassChild[]>('/api/class/children'),
-  photoguardStart: (b: { kind: 'album' | 'note'; target_id: string; slot?: number }) =>
-    post<{ url: string }>('/api/photoguard/start', b),
+  // 앨범은 서버가 순번(slot)을 정해 돌려준다. 화면은 그 값으로 팝업과 칸을 짝짓는다
+  photoguardStart: (b: { kind: 'album' | 'note'; target_id: string }) =>
+    post<{ url: string; slot: number | null }>('/api/photoguard/start', b),
   photoguardSync: (b: { kind: 'album' | 'note'; target_id: string; slot?: number }) => post<SyncInfo>('/api/photoguard/sync', b),
   photoguardReturn: (params: { photoguard_session: string; photoguard_result: string; photoguard_state: string }) =>
     get<ReturnInfo>('/api/photoguard/return' + q(params)),

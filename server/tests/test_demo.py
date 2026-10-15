@@ -54,8 +54,7 @@ def test_teacher_only_routes_rejected_for_parents(client):
     h = login(client, "parent-haneul")
     assert client.post("/api/albums", json={}, headers=h).status_code == 403
     assert client.get("/api/class/children").status_code == 403
-    assert client.post("/api/photoguard/start", json={"kind": "album", "target_id": 1, "slot": 1}, headers=h
-                       ).status_code == 403
+    assert client.post("/api/photoguard/start", json={"kind": "album", "target_id": 1}, headers=h).status_code == 403
     assert client.get("/api/photoguard/return?photoguard_session=x&photoguard_result=delivered&photoguard_state=y"
                       ).status_code == 403
 
@@ -80,14 +79,14 @@ def test_class_children_consent_mapping(client):
 def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
     h = login(client, "teacher")
     album_id = client.post("/api/albums", json={"title": "", "body": "소풍"}, headers=h).json()["album_id"]
-    r = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id, "slot": 2}, headers=h)
-    assert r.status_code == 200 and r.json()["url"].startswith("https://pg.example/#/s/")
+    r = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h)
+    assert r.status_code == 200 and r.json()["url"].startswith("https://pg.example/#/s/") and r.json()["slot"] == 1
     call = fake_gateway[-1]
     assert call["modes"] == ["group"] and len(call["children"]) == 5 and call["class_name"] == "무지개반"
     assert {c["consent"] for c in call["children"]} == {"granted", "denied", "unknown"}
     detail = client.get(f"/api/albums/{album_id}").json()
-    assert detail["title"] == "무제" and detail["photos"][1] == {"slot": 2, "photo_id": None, "state": "pending",
-                                                                  "exposed": []}
+    assert detail["title"] == "무제" and detail["max_photos"] == 5
+    assert detail["photos"] == [{"slot": 1, "photo_id": None, "state": "pending", "exposed": []}]
     assert client.post(f"/api/albums/{album_id}/send", headers=h).status_code == 409
     mine = next(a for a in client.get("/api/albums").json() if a["album_id"] == album_id)
     assert mine["pending_count"] == 1 and mine["photo_count"] == 0 and mine["status"] == "draft"
@@ -95,8 +94,8 @@ def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
     r = client.get("/api/photoguard/return", params={"photoguard_session": call["session_id"],
                                                      "photoguard_result": "cancelled",
                                                      "photoguard_state": call["state"]})
-    assert r.json() == {"kind": "album", "target_id": album_id, "slot": 2, "result": "cancelled", "stored": False}
-    assert client.get(f"/api/albums/{album_id}").json()["photos"][1]["state"] == "empty"
+    assert r.json() == {"kind": "album", "target_id": album_id, "slot": 1, "result": "cancelled", "stored": False}
+    assert client.get(f"/api/albums/{album_id}").json()["photos"] == []  # 취소된 사진은 목록에서 사라진다 (빈 칸 없음)
     # nonce 불일치 → 404
     assert client.get("/api/photoguard/return", params={"photoguard_session": call["session_id"],
                                                         "photoguard_result": "delivered",
@@ -108,8 +107,8 @@ def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
 def test_album_callback_end_to_end(client, fake_gateway):
     h = login(client, "teacher")
     album_id = client.post("/api/albums", json={"title": "운동회"}, headers=h).json()["album_id"]
-    assert client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id, "slot": 1},
-                       headers=h).status_code == 200
+    assert client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id},
+                       headers=h).json()["slot"] == 1
     call = fake_gateway[-1]
     haneul = str(_child_id(client, "하늘"))
     photo = jpeg(b"\x01")
@@ -128,9 +127,14 @@ def test_album_callback_end_to_end(client, fake_gateway):
     slot = client.get(f"/api/albums/{album_id}").json()["photos"][0]
     assert slot["state"] == "stored" and slot["exposed"] == [{"child_id": int(haneul), "name": "하늘"}]
     photo_id = slot["photo_id"]
-    # 이미 사진이 있는 칸에는 다시 시작 불가
-    assert client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id, "slot": 1},
-                       headers=h).status_code == 409
+    # 다음 사진은 뒤에 붙는다 (2번). 보내기 전에 취소해 둔다
+    r = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h)
+    assert r.json()["slot"] == 2
+    assert [p["slot"] for p in client.get(f"/api/albums/{album_id}").json()["photos"]] == [1, 2]
+    client.get("/api/photoguard/return", params={"photoguard_session": fake_gateway[-1]["session_id"],
+                                                 "photoguard_result": "cancelled",
+                                                 "photoguard_state": fake_gateway[-1]["state"]})
+    assert [p["slot"] for p in client.get(f"/api/albums/{album_id}").json()["photos"]] == [1]
     # 학부모는 보내기 전에는 못 본다
     hp = login(client, "parent-haneul")
     assert client.get(f"/api/albums/{album_id}").status_code == 404
@@ -158,7 +162,7 @@ def test_album_callback_end_to_end(client, fake_gateway):
 def test_callback_rejects_tampering(client, fake_gateway):
     h = login(client, "teacher")
     album_id = client.post("/api/albums", json={}, headers=h).json()["album_id"]
-    client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id, "slot": 3}, headers=h)
+    slot = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h).json()["slot"]
     call = fake_gateway[-1]
     photo = jpeg(b"\x03")
     payload = payload_for(call, [], "group", photo)
@@ -170,13 +174,39 @@ def test_callback_rejects_tampering(client, fake_gateway):
     assert post_callback(client, {**payload, "state": "nope"}, photo).status_code == 400  # nonce
     assert post_callback(client, {**payload, "exposed_child_ids": ["9999"]}, photo).status_code == 400
     assert post_callback(client, {**payload, "mode": "individual"}, photo).status_code == 400
-    assert client.get(f"/api/albums/{album_id}").json()["photos"][2]["state"] == "pending"
+    assert client.get(f"/api/albums/{album_id}").json()["photos"][0]["state"] == "pending"
     assert post_callback(client, payload, photo).status_code == 200
-    # 저장된 칸 삭제 → 파일·행 제거
-    photo_id = client.get(f"/api/albums/{album_id}").json()["photos"][2]["photo_id"]
-    assert client.delete(f"/api/albums/{album_id}/photos/3", headers=h).status_code == 200
+    # 저장된 사진 삭제 → 파일·행 제거
+    photo_id = client.get(f"/api/albums/{album_id}").json()["photos"][0]["photo_id"]
+    assert client.delete(f"/api/albums/{album_id}/photos/{slot}", headers=h).status_code == 200
     assert client.get(f"/api/photos/{photo_id}").status_code == 404
-    assert client.get(f"/api/albums/{album_id}").json()["photos"][2]["state"] == "empty"
+    assert client.get(f"/api/albums/{album_id}").json()["photos"] == []
+    assert client.delete(f"/api/albums/{album_id}/photos/{slot}", headers=h).status_code == 404
+
+
+def test_album_photos_append_in_order_without_gaps_and_cap(client, fake_gateway):
+    h = login(client, "teacher")
+    album_id = client.post("/api/albums", json={}, headers=h).json()["album_id"]
+    start = lambda: client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h)  # noqa: E731
+    assert [start().json()["slot"] for _ in range(3)] == [1, 2, 3]
+    # 가운데(2번)를 취소하면 목록에서 빠지고, 다음 사진은 빈 번호를 재사용하지 않고 4번이 된다
+    second = fake_gateway[-2]
+    client.get("/api/photoguard/return", params={"photoguard_session": second["session_id"],
+                                                 "photoguard_result": "failed", "photoguard_state": second["state"]})
+    assert [p["slot"] for p in client.get(f"/api/albums/{album_id}").json()["photos"]] == [1, 3]
+    assert start().json()["slot"] == 4
+    # 늦게 온 2번 세션의 콜백은 거절된다 (취소된 세션)
+    photo = jpeg(b"\x08")
+    assert post_callback(client, payload_for(second, [], "group", photo), photo).status_code == 409
+    # 처리 중인 사진도 한 장으로 세어 5장(1·3·4·5·6)이 차면 더 시작할 수 없다
+    assert [start().json()["slot"] for _ in range(2)] == [5, 6]
+    assert start().status_code == 409
+    # 처리 중인 사진을 비우면(삭제) 다시 추가할 수 있고, 그 세션의 콜백도 거절된다
+    last = fake_gateway[-1]
+    assert client.delete(f"/api/albums/{album_id}/photos/6", headers=h).status_code == 200
+    assert [p["slot"] for p in client.get(f"/api/albums/{album_id}").json()["photos"]] == [1, 3, 4, 5]
+    assert post_callback(client, payload_for(last, [], "group", photo), photo).status_code == 409
+    assert start().json()["slot"] == 7
 
 
 # --- 팝업이 결과 없이 닫힘 → /photoguard/sync ---
@@ -188,16 +218,17 @@ def test_callback_rejects_tampering(client, fake_gateway):
 def test_sync_maps_gateway_state(client, fake_gateway, monkeypatch, gw_state, slot_state, hint):
     h = login(client, "teacher")
     album_id = client.post("/api/albums", json={}, headers=h).json()["album_id"]
-    client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id, "slot": 4}, headers=h)
+    slot = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h).json()["slot"]
     asked = []
     monkeypatch.setattr(gateway, "session_status", lambda sid: asked.append(sid) or gw_state)
-    body = {"kind": "album", "target_id": album_id, "slot": 4}
+    body = {"kind": "album", "target_id": album_id, "slot": slot}
     r = client.post("/api/photoguard/sync", json=body, headers=h)
     assert r.status_code == 200, r.text
-    expected = {"kind": "album", "target_id": album_id, "slot": 4, "slot_state": slot_state}
+    expected = {"kind": "album", "target_id": album_id, "slot": slot, "slot_state": slot_state}
     assert r.json() == ({**expected, "hint": hint} if hint else expected)
     assert asked == [fake_gateway[-1]["session_id"]]
-    assert client.get(f"/api/albums/{album_id}").json()["photos"][3]["state"] == slot_state
+    photos = client.get(f"/api/albums/{album_id}").json()["photos"]
+    assert ([p["state"] for p in photos] == [slot_state]) if slot_state != "empty" else photos == []
     # 종결됐으면 다시 조회하지 않는다(세션 closed); 콜백도 더 받지 않는다
     if slot_state == "empty":
         assert client.post("/api/photoguard/sync", json=body, headers=h).status_code == 404  # 칸이 비어 세션 없음

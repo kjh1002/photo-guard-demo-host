@@ -17,7 +17,7 @@
 - `GET /api/consent` → `{face_share: "granted"|"denied"|null, decided_at, text_version, text}`
 - `PUT /api/consent` `{face_share}` → `{ok}` (변경은 다음 사진부터 반영)
 - `GET /api/albums` → 보낸 앨범만 `[{album_id, title, created_at, sent_at, photo_count}]`
-- `GET /api/albums/{id}` → `{album_id, title, body, sent_at, photos:[{photo_id, slot, exposed:[{child_id,name}]}]}`
+- `GET /api/albums/{id}` → `{album_id, title, body, sent_at, photos:[{photo_id, slot, exposed:[{child_id,name}]}]}` (등록순)
 - `GET /api/notes` → 내 아이 대상 알림장 `[{note_id, child:{child_id,name}, title, sent_at, has_photo}]`
 - `GET /api/notes/{id}` → `{note_id, child, title, body, sent_at, photo_id|null, exposed:boolean}`
 - `GET /api/photos/{photo_id}` → image/jpeg, `Cache-Control: no-store` (권한: 앨범 사진=같은 반 학부모·교사, 알림장 사진=그 원아의 학부모·교사)
@@ -27,15 +27,15 @@
 - 앨범(반 전체 대상, 원아 선택 없음)
   - `POST /api/albums` `{title?, body?}` → 201 `{album_id}` (status draft)
   - `GET /api/albums` → 전체 `[{album_id, title, status:"draft"|"sent", created_at, sent_at, photo_count}]`
-  - `GET /api/albums/{id}` → `{..., status, photos:[{slot, photo_id|null, state:"empty"|"pending"|"stored"|"failed", exposed:[...]}]}` (slot 1..5)
+  - `GET /api/albums/{id}` → `{..., status, max_photos:5, photos:[{slot, photo_id|null, state:"pending"|"stored", exposed:[...]}]}`. **사진은 등록순 목록**이다: `slot`은 앨범 안 순번(1부터 증가, 비워진 번호 재사용 없음)이고 행이 있는 것만 온다. 취소·실패·삭제된 사진은 목록에서 빠지므로 빈 칸이 생기지 않는다. 화면 번호는 목록 순서로 매긴다
   - `PUT /api/albums/{id}` `{title, body}` (draft만)
-  - `DELETE /api/albums/{id}/photos/{slot}` (draft만)
-  - `POST /api/albums/{id}/send` → `{ok}` (사진 0장이어도 허용, pending 슬롯이 있으면 409)
+  - `DELETE /api/albums/{id}/photos/{slot}` (draft만. `pending`도 지울 수 있다 → 세션 종결, 뒤늦은 콜백은 409)
+  - `POST /api/albums/{id}/send` → `{ok}` (사진 0장이어도 허용, pending 사진이 있으면 409)
 - 알림장(원아 1명 대상)
   - `POST /api/notes` `{child_id, title?, body?}` → 201 `{note_id}` (draft)
   - `GET /api/notes` → 전체, `GET /api/notes/{id}`, `PUT /api/notes/{id}`, `POST /api/notes/{id}/send`
 - 게이트웨이
-  - `POST /api/photoguard/start` `{kind:"album"|"note", target_id, slot?}` → `{url}`. 서버가 게이트웨이 `POST /api/v1/sessions`를 호출(앨범: `modes:["group"]`, children=반 전체(동의 상태 매핑: granted/denied/행 없음→unknown); 알림장: `modes:["individual"]`, children=[대상 원아]). 슬롯 상태 `pending`.
+  - `POST /api/photoguard/start` `{kind:"album"|"note", target_id}` → `{url, slot}`. 앨범은 서버가 다음 순번을 정해 `pending` 행을 뒤에 붙인다 (pending 포함 5장이면 409). 서버가 게이트웨이 `POST /api/v1/sessions`를 호출(앨범: `modes:["group"]`, children=반 전체(동의 상태 매핑: granted/denied/행 없음→unknown); 알림장: `modes:["individual"]`, children=[대상 원아]). 알림장은 `photo_state` `pending`(slot null).
   - `GET /api/photoguard/return?photoguard_session=&photoguard_result=&photoguard_state=` → `{kind, target_id, slot, result, stored:boolean}` (stored는 콜백 수신 기록 기준)
   - `POST /api/photoguard/sync` `{kind, target_id, slot?}` → `{kind, target_id, slot, slot_state:"empty"|"pending"|"stored", hint?}`. 팝업이 복귀 없이 닫혔을 때, 그리고 pending 칸의 "상태 확인"에서 호출. 내 반 대상이 아니거나 칸에 세션이 없으면 404. 세션이 아직 `created`이고 콜백 기록이 없으면 게이트웨이 `GET /api/v1/sessions/{id}`(연동가이드 §5)로 상태를 읽어 `cancelled/expired/failed`→칸 비움·세션 종결, `created/opened`→**취소로 간주**(이 화면에 살아 있는 팝업이 없으므로) 칸 비움·세션 종결(뒤늦은 콜백은 409), `processing`→pending 유지 + `hint:"처리 중"`, `delivered/delivery_unknown`→pending 유지 + `hint:"확인 중"`(콜백이 곧 올 수 있음). 저장 여부는 항상 콜백 기록으로만 확정한다.
 

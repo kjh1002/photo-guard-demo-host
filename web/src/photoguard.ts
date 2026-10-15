@@ -26,7 +26,13 @@ export function openPopup(): Window | null {
 }
 
 type Open = { win: Window; target_id: string; slot: number | null }
-type Target = { target_id: string; slot?: number }
+type Target = { target_id: string }
+const RESULT_NOTICE: Partial<Record<ReturnInfo['result'], string>> = {
+  failed: '사진지킴이가 사진을 보내지 못했어요. 다시 추가해 주세요.',
+  cancelled: '사진 추가를 취소했어요.',
+  expired: '사진지킴이 세션 시간이 지났어요. 다시 추가해 주세요.',
+  delivery_unknown: '사진을 보냈지만 확인을 받지 못했어요. 잠시 후 새로고침해 주세요.',
+}
 
 export function usePhotoguardPopup(kind: 'album' | 'note', reload: () => void, onError: (m: string) => void, onNotice: (m: string) => void) {
   const [open, setOpen] = useState<Open | null>(null)
@@ -52,11 +58,13 @@ export function usePhotoguardPopup(kind: 'album' | 'note', reload: () => void, o
     ch.onmessage = (e: MessageEvent) => {
       if ((e.origin && e.origin !== location.origin) || !isReturnMsg(e.data)) return
       const o = cur.current
+      const notice = e.data.stored ? null : RESULT_NOTICE[e.data.result]
+      if (notice) onNotice(notice)
       if (o && e.data.kind === kind && String(e.data.target_id) === o.target_id && (e.data.slot ?? null) === o.slot) finish(true)
       else reload()
     }
     return () => ch.close()
-  }, [kind, reload, finish])
+  }, [kind, reload, finish, onNotice])
 
   // 팝업이 (결과 방송 없이) 닫혔는지 1초마다 확인
   useEffect(() => {
@@ -69,15 +77,16 @@ export function usePhotoguardPopup(kind: 'album' | 'note', reload: () => void, o
   const launch = async (win: Window | null, begin: () => Promise<Target>) => {
     try {
       const t = await begin()
-      const { url } = await api.photoguardStart({ kind, ...t })
+      const { url, slot } = await api.photoguardStart({ kind, ...t })
       if (!win) { // 팝업 차단 → 예전처럼 이 창에서 연다
         onNotice('팝업이 차단되어 이 창에서 사진지킴이를 열어요.')
         setTimeout(() => window.location.assign(url), 800)
         return
       }
       win.location.href = url
-      cur.current = { win, target_id: String(t.target_id), slot: t.slot ?? null }
+      cur.current = { win, target_id: String(t.target_id), slot: slot ?? null }
       setOpen(cur.current)
+      reload() // 서버가 붙인 pending 행을 바로 보여 준다
     } catch (e) { win?.close(); throw e }
   }
   const focus = () => open?.win.focus()

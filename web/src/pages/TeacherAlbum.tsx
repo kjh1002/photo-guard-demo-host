@@ -60,6 +60,13 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
 
   const draft = data.status === 'draft'
   const pending = data.photos.filter((p) => p.state === 'pending').length
+  const max = data.max_photos ?? 5
+  // 사진은 등록순 목록. 서버 순번(slot)은 짝짓기에만 쓰고 화면 번호는 목록 순서로 매긴다
+  const photos = data.photos
+  // 팝업을 막 연 직후 서버 행이 아직 목록에 없으면 임시로 한 칸 보여 준다
+  const popupRow = pg.open && !photos.some((p) => p.slot === pg.open!.slot)
+    ? { slot: pg.open.slot ?? 0, photo_id: null, state: 'pending' as const, exposed: [] } : null
+  const canAdd = draft && !pg.open && photos.length + (popupRow ? 1 : 0) < max
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setErr(null); setMsg(null)
@@ -71,11 +78,11 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
     await api.sendAlbum(id)
     go('/t/albums')
   })
-  const addPhoto = (slot: number) => {
+  const addPhoto = () => {
     const win = openPopup() // 클릭 즉시(동기) 열어야 팝업 차단에 걸리지 않는다
     run(() => pg.launch(win, async () => {
       await api.updateAlbum(id, { title, body }) // 게이트웨이로 보내기 전에 글을 보관
-      return { target_id: id, slot }
+      return { target_id: id }
     }))
   }
   const removePhoto = (slot: number) => run(async () => { await api.deleteAlbumPhoto(id, slot); reload() })
@@ -86,9 +93,9 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
         <p className="hint"><StatusChip status="sent" /> {fmtDate(data.sent_at)}</p>
         {data.body && <p className="body-text">{data.body}</p>}
         <div className="photos">
-          {data.photos.filter((p) => p.photo_id).map((p) => (
+          {data.photos.filter((p) => p.photo_id).map((p, i) => (
             <figure className="photo" key={p.slot} style={{ margin: 0 }}>
-              <img src={`/api/photos/${p.photo_id}`} alt={`앨범 사진 ${p.slot}`} />
+              <img src={`/api/photos/${p.photo_id}`} alt={`앨범 사진 ${i + 1}`} />
               <figcaption className="cap">{exposedLabel(p.exposed)}</figcaption>
             </figure>
           ))}
@@ -107,14 +114,19 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
         </label>
 
         <div>
-          <div className="head"><h3>사진 <span className="hint">(최대 5장)</span></h3><button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button></div>
-          <p className="hint">"사진 추가"를 누르면 우리반 사진지킴이가 팝업으로 열려요. 사진을 올리면 팝업이 닫히고 가린 사진이 여기 들어와요.</p>
+          <div className="head"><h3>사진 <span className="hint">({photos.length} / {max}장)</span></h3><button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button></div>
           <div className="slots" style={{ marginTop: 8 }}>
-            {data.photos.map((p) => (
-              <Slot key={p.slot} p={p} busy={busy || !!pg.open} onAdd={() => addPhoto(p.slot)} onRemove={() => removePhoto(p.slot)} onRefresh={() => pg.sync(id, p.slot)}
+            {[...photos, ...(popupRow ? [popupRow] : [])].map((p, i) => (
+              <Slot key={p.slot} p={p} label={`${i + 1}`} busy={busy || !!pg.open} onAdd={addPhoto} onRemove={() => removePhoto(p.slot)} onRefresh={() => pg.sync(id, p.slot)}
                 popup={pg.open?.slot === p.slot ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
             ))}
+            {canAdd && (
+              <div className="slot add"><span className="n">{photos.length + 1}</span>
+                <button className="btn sm" onClick={addPhoto} disabled={busy}>사진 추가</button>
+              </div>
+            )}
           </div>
+          {photos.length >= max && !popupRow && <p className="hint">사진은 {max}장까지 넣을 수 있어요. 더 넣으려면 사진을 삭제하거나 처리 중인 사진을 비워 주세요.</p>}
         </div>
 
         <div className="settings">
@@ -162,7 +174,12 @@ export function Slot({ p, busy, onAdd, onRemove, onRefresh, label, popup }: {
   }
   if (p.state === 'pending') {
     return (
-      <div className="slot pending"><span className="n">{n}</span><div className="spinner" />사진지킴이에서 처리 중…<button className="btn sm" onClick={onRefresh} disabled={busy}>상태 확인</button></div>
+      <div className="slot pending"><span className="n">{n}</span><div className="spinner" />사진지킴이에서 처리 중…
+        <div className="actions">
+          <button className="btn sm" onClick={onRefresh} disabled={busy}>상태 확인</button>
+          <button className="btn sm ghost" onClick={onRemove} disabled={busy} title="응답이 오지 않을 때 이 자리를 비워요">비우기</button>
+        </div>
+      </div>
     )
   }
   return (

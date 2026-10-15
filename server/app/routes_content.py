@@ -15,7 +15,7 @@ from app.models import Album, AlbumPhoto, Child, GatewaySession, Note, Photo, Us
 from app.routes_auth import Strict
 
 router = APIRouter()
-SLOTS = range(1, 6)
+ALBUM_MAX_PHOTOS = 5
 DEFAULT_TITLE = "무제"
 
 
@@ -41,6 +41,19 @@ def remove_photo(db: Session, photo_id: str | None) -> None:
     if photo_id and (photo := db.get(Photo, photo_id)):
         db.delete(photo)
         photo_path(photo_id).unlink(missing_ok=True)
+
+
+def album_photos(db: Session, album_id: int) -> list[AlbumPhoto]:
+    """앨범의 사진 행을 등록순으로. pending·stored만 있다 (취소·실패·삭제는 행을 지운다)."""
+    return list(db.scalars(select(AlbumPhoto).where(AlbumPhoto.album_id == album_id).order_by(AlbumPhoto.slot)))
+
+
+def next_album_slot(db: Session, album_id: int) -> int:
+    """새 사진의 순번 = 이 앨범에 지금까지 발급한 가장 큰 번호 + 1. 세션 기록은 지워지지 않으므로
+    비워진 번호가 다시 쓰이지 않고, 늦게 온 콜백이 새 사진 자리에 섞이지 않는다."""
+    used = db.scalar(select(func.max(GatewaySession.slot)).where(GatewaySession.kind == "album",
+                                                                 GatewaySession.target_id == album_id))
+    return (used or 0) + 1
 
 
 def mark_replaced(db: Session, session_id: str | None) -> None:
@@ -103,19 +116,17 @@ def list_albums(user: User = Depends(require_decided), db: Session = Depends(get
 @router.get("/albums/{album_id}")
 def get_album(album_id: int, user: User = Depends(require_decided), db: Session = Depends(get_db)):
     album = album_for(db, user, album_id)
-    rows = {ap.slot: ap for ap in db.scalars(select(AlbumPhoto).where(AlbumPhoto.album_id == album.id))}
     photos = []
-    for slot in SLOTS:
-        ap = rows.get(slot)
-        photo = db.get(Photo, ap.photo_id) if ap and ap.photo_id else None
+    for ap in album_photos(db, album.id):  # 등록순. 행이 없는 번호는 보이지 않는다 (빈 칸 없음)
+        photo = db.get(Photo, ap.photo_id) if ap.photo_id else None
         if user.role == "teacher":
-            photos.append({"slot": slot, "photo_id": ap.photo_id if ap else None,
-                           "state": ap.state if ap else "empty", "exposed": exposed_list(db, photo)})
+            photos.append({"slot": ap.slot, "photo_id": ap.photo_id, "state": ap.state,
+                           "exposed": exposed_list(db, photo)})
         elif photo is not None:
-            photos.append({"photo_id": photo.id, "slot": slot, "exposed": exposed_list(db, photo)})
+            photos.append({"photo_id": photo.id, "slot": ap.slot, "exposed": exposed_list(db, photo)})
     out = {"album_id": album.id, "title": album.title, "body": album.body, "sent_at": album.sent_at, "photos": photos}
     if user.role == "teacher":
-        out.update(status=album.status, created_at=album.created_at)
+        out.update(status=album.status, created_at=album.created_at, max_photos=ALBUM_MAX_PHOTOS)
     return out
 
 
@@ -128,7 +139,7 @@ def update_album(album_id: int, body: AlbumUpdate, user: User = Depends(require_
 
 
 @router.delete("/albums/{album_id}/photos/{slot}")
-def delete_slot(album_id: int, slot: int = PathParam(ge=1, le=5), user: User = Depends(require_teacher),
+def delete_slot(album_id: int, slot: int = PathParam(ge=1), user: User = Depends(require_teacher),
                 db: Session = Depends(get_db)):
     album = draft_album(db, user, album_id)
     ap = db.get(AlbumPhoto, (album.id, slot))

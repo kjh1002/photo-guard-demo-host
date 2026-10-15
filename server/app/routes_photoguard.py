@@ -16,7 +16,18 @@ from app.auth import AppError, conflict, not_found, require_teacher
 from app.config import get_settings
 from app.models import Album, AlbumPhoto, Child, Delivery, GatewaySession, Note, Photo, User, get_db
 from app.routes_auth import Strict, consent_of_child
-from app.routes_content import album_for, draft_album, draft_note, mark_replaced, note_for, photo_path, remove_photo
+from app.routes_content import (
+    ALBUM_MAX_PHOTOS,
+    album_for,
+    album_photos,
+    draft_album,
+    draft_note,
+    mark_replaced,
+    next_album_slot,
+    note_for,
+    photo_path,
+    remove_photo,
+)
 
 router = APIRouter()
 log = logging.getLogger("demo")
@@ -29,27 +40,25 @@ JPEG_MAGIC = b"\xff\xd8\xff"
 class StartIn(Strict):
     kind: Literal["album", "note"]
     target_id: int
-    slot: int | None = Field(None, ge=1, le=5)
 
 
 class SyncIn(Strict):
     kind: Literal["album", "note"]
     target_id: int
-    slot: int | None = Field(None, ge=1, le=5)
+    slot: int | None = Field(None, ge=1)
 
 
 @router.post("/photoguard/start")
 def start(body: StartIn, user: User = Depends(require_teacher), db: Session = Depends(get_db)):
     nonce = gateway.new_nonce()
     if body.kind == "album":
-        if body.slot is None:
-            raise AppError(422, "INVALID_INPUT", "입력값을 확인해 주세요.")
         album = draft_album(db, user, body.target_id)
-        ap = db.get(AlbumPhoto, (album.id, body.slot))
-        if ap is not None and ap.state == "stored":
-            raise conflict("이미 사진이 있는 칸이에요. 먼저 삭제해 주세요.")
+        # 사진은 등록순으로 뒤에 붙는다 (칸 지정 없음). 처리 중인 것도 한 장으로 센다
+        if len(album_photos(db, album.id)) >= ALBUM_MAX_PHOTOS:
+            raise conflict(
+                f"사진은 {ALBUM_MAX_PHOTOS}장까지 넣을 수 있어요. 처리 중인 사진은 비우거나 끝나길 기다려 주세요.")
         children = list(db.scalars(select(Child).where(Child.class_name == user.class_name).order_by(Child.id)))
-        modes, slot = ["group"], body.slot
+        modes, slot = ["group"], next_album_slot(db, album.id)
     else:
         note = draft_note(db, user, body.target_id)
         children = [db.get(Child, note.child_id)]  # 개별: 대상 원아만 전달 → 다른 아이 선택 자체가 불가능
@@ -61,16 +70,12 @@ def start(body: StartIn, user: User = Depends(require_teacher), db: Session = De
     db.add(GatewaySession(session_id=created["session_id"], kind=body.kind, target_id=body.target_id, slot=slot,
                           state_nonce=nonce))
     if body.kind == "album":
-        if ap is None:
-            db.add(AlbumPhoto(album_id=album.id, slot=slot, state="pending", session_id=created["session_id"]))
-        else:  # pending 칸 재시도: 이전 세션은 replaced
-            mark_replaced(db, ap.session_id)
-            ap.session_id = created["session_id"]
+        db.add(AlbumPhoto(album_id=album.id, slot=slot, state="pending", session_id=created["session_id"]))
     else:
         mark_replaced(db, note.session_id)
         remove_photo(db, note.photo_id)
         note.photo_id, note.photo_state, note.session_id = None, "pending", created["session_id"]
-    return {"url": created["url"]}
+    return {"url": created["url"], "slot": slot}
 
 
 @router.post("/photoguard/callback")

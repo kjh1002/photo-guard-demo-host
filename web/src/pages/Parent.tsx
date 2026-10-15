@@ -33,9 +33,9 @@ export function ParentAlbum({ id }: { id: string }) {
           <p className="hint">{fmtDate(data.sent_at)}</p>
           {data.body && <p className="body-text">{data.body}</p>}
           <div className="photos">
-            {data.photos.filter((p) => p.photo_id).map((p) => (
+            {data.photos.filter((p) => p.photo_id).map((p, i) => (
               <figure className="photo" key={p.slot} style={{ margin: 0 }}>
-                <img src={`/api/photos/${p.photo_id}`} alt={`앨범 사진 ${p.slot}`} />
+                <img src={`/api/photos/${p.photo_id}`} alt={`앨범 사진 ${i + 1}`} />
                 <figcaption className="cap">{exposedLabel(p.exposed)}</figcaption>
               </figure>
             ))}

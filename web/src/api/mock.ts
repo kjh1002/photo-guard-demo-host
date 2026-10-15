@@ -32,12 +32,13 @@ type Slot = { slot: number; photo_id: string | null; state: SlotState; exposed: 
 type AlbumRec = { album_id: string; title: string; body: string; status: 'draft' | 'sent'; created_at: string; sent_at: string | null; photos: Slot[] }
 type NoteRec = { note_id: string; child_id: string; title: string; body: string; status: 'draft' | 'sent'; created_at: string; sent_at: string | null; photo: Slot }
 
-const emptySlots = () => [1, 2, 3, 4, 5].map((slot) => ({ slot, photo_id: null, state: 'empty' as SlotState, exposed: [] }))
+// 앨범 사진은 등록순 목록(행이 있는 것만). slot은 순번이며 비워진 번호는 재사용하지 않는다
+const MAX_PHOTOS = 5
 const albums: AlbumRec[] = [
   { album_id: 'a1', title: '가을 소풍 다녀왔어요', body: '날씨가 좋아서 아이들이 신나게 뛰어놀았어요.', status: 'sent', created_at: '2026-10-05T01:00:00Z', sent_at: '2026-10-05T03:00:00Z',
-    photos: [{ slot: 1, photo_id: 'p1', state: 'stored', exposed: [children[0], children[1]] }, { slot: 2, photo_id: 'p2', state: 'stored', exposed: [] }, ...emptySlots().slice(2)] },
+    photos: [{ slot: 1, photo_id: 'p1', state: 'stored', exposed: [children[0], children[1]] }, { slot: 2, photo_id: 'p2', state: 'stored', exposed: [] }] },
   { album_id: 'a2', title: '미술 시간', body: '', status: 'draft', created_at: '2026-10-12T01:00:00Z', sent_at: null,
-    photos: [{ slot: 1, photo_id: 'p3', state: 'stored', exposed: [children[0]] }, { slot: 2, photo_id: null, state: 'pending', exposed: [] }, ...emptySlots().slice(2)] },
+    photos: [{ slot: 1, photo_id: 'p3', state: 'stored', exposed: [children[0]] }, { slot: 3, photo_id: null, state: 'pending', exposed: [] }] },
 ]
 const notes: NoteRec[] = [
   { note_id: 'n1', child_id: 'c1', title: '오늘 점심 잘 먹었어요', body: '하늘이가 김치도 먹었답니다.', status: 'sent', created_at: '2026-10-06T01:00:00Z', sent_at: '2026-10-06T02:00:00Z', photo: { slot: 1, photo_id: 'p4', state: 'stored', exposed: [children[0]] } },
@@ -59,6 +60,7 @@ const albumRow = (a: AlbumRec, teacher: boolean): AlbumRow => ({
 })
 const albumDetail = (a: AlbumRec, teacher: boolean): Album => ({
   album_id: a.album_id, title: a.title, body: a.body, sent_at: a.sent_at, ...(teacher ? { status: a.status } : {}),
+  ...(teacher ? { max_photos: MAX_PHOTOS } : {}),
   photos: teacher ? a.photos : a.photos.filter((p) => p.state === 'stored').map(({ slot, photo_id, exposed }) => ({ slot, photo_id, exposed })),
 })
 const childOf = (id: string) => children.find((c) => c.child_id === id)!
@@ -98,6 +100,17 @@ function storePhoto(s: Session) {
     photo_id: nid('p'), state: 'stored',
     exposed: note ? (faceShareOf(note.child_id) === 'granted' ? [childOf(note.child_id)] : []) : exposedPool.slice(0, 2),
   })
+}
+
+// 취소·실패: 앨범은 행을 지우고(목록이 당겨짐), 알림장 칸은 empty로
+function clearSlot(s: Session) {
+  if (s.kind === 'album') {
+    const a = albums.find((x) => x.album_id === s.target_id)
+    if (a) a.photos = a.photos.filter((p) => p.slot !== s.slot)
+  } else {
+    const n = notes.find((x) => x.note_id === s.target_id)
+    if (n) Object.assign(n.photo, { photo_id: null, state: 'empty', exposed: [] })
+  }
 }
 
 function findSlot(s: Session): Slot | undefined {
@@ -180,7 +193,7 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
   if (path === '/api/albums' && method === 'GET') return json((teacher ? albums : albums.filter((a) => a.status === 'sent')).map((a) => albumRow(a, teacher)))
   if (path === '/api/albums' && method === 'POST') {
     if (!teacher) return err(403, 'forbidden', '교사만 할 수 있어요.')
-    const a: AlbumRec = { album_id: nid('a'), title: b.title ?? '', body: b.body ?? '', status: 'draft', created_at: now(), sent_at: null, photos: emptySlots() }
+    const a: AlbumRec = { album_id: nid('a'), title: b.title ?? '', body: b.body ?? '', status: 'draft', created_at: now(), sent_at: null, photos: [] }
     albums.unshift(a)
     return json({ album_id: a.album_id }, 201)
   }
@@ -195,12 +208,13 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
       return json({ ok: true })
     }
   }
-  if ((g = m(/^\/api\/albums\/([^/]+)\/photos\/(\d)$/)) && method === 'DELETE') {
+  if ((g = m(/^\/api\/albums\/([^/]+)\/photos\/(\d+)$/)) && method === 'DELETE') {
     const a = albums.find((x) => x.album_id === g![1])
     if (!a || !teacher) return err(404, 'not_found', '앨범을 찾을 수 없어요.')
     if (a.status !== 'draft') return err(409, 'already_sent', '이미 보낸 앨범은 수정할 수 없어요.')
-    const s = a.photos.find((p) => p.slot === Number(g![2]))
-    if (s) Object.assign(s, { photo_id: null, state: 'empty', exposed: [] })
+    const i = a.photos.findIndex((p) => p.slot === Number(g![2]))
+    if (i < 0) return err(404, 'not_found', '사진을 찾을 수 없어요.')
+    a.photos.splice(i, 1) // 행 삭제 → 목록이 당겨진다. pending이면 그 세션의 결과는 더 받지 않는다
     return json({ ok: true })
   }
   if ((g = m(/^\/api\/albums\/([^/]+)\/send$/)) && method === 'POST') {
@@ -250,13 +264,22 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
   if (path === '/api/class/children') return json(children.map((c) => ({ ...c, face_share: faceShareOf(c.child_id) })))
   if (path === '/api/photoguard/start' && method === 'POST') {
     if (!teacher) return err(403, 'forbidden', '교사만 할 수 있어요.')
-    const s: Session = { kind: b.kind as Session['kind'], target_id: b.target_id, slot: b.kind === 'album' ? Number(b.slot) : null, state: nid('st') }
-    const slot = findSlot(s)
-    if (!slot) return err(404, 'not_found', '대상을 찾을 수 없어요.')
-    Object.assign(slot, { photo_id: null, state: 'pending', exposed: [] })
+    let slotNo: number | null = null
+    if (b.kind === 'album') { // 등록순으로 뒤에 붙인다. pending 포함 5장이면 409
+      const a = albums.find((x) => x.album_id === b.target_id)
+      if (!a) return err(404, 'not_found', '대상을 찾을 수 없어요.')
+      if (a.photos.length >= MAX_PHOTOS) return err(409, 'album_full', `사진은 ${MAX_PHOTOS}장까지 넣을 수 있어요.`)
+      slotNo = Math.max(0, ...a.photos.map((p) => p.slot)) + 1
+      a.photos.push({ slot: slotNo, photo_id: null, state: 'pending', exposed: [] })
+    } else {
+      const n = notes.find((x) => x.note_id === b.target_id)
+      if (!n) return err(404, 'not_found', '대상을 찾을 수 없어요.')
+      Object.assign(n.photo, { photo_id: null, state: 'pending', exposed: [] })
+    }
+    const s: Session = { kind: b.kind as Session['kind'], target_id: b.target_id, slot: slotNo, state: nid('st') }
     const sid = nid('s')
     sessions.set(sid, s)
-    return json({ url: `/__mock_gateway/${sid}`, state: s.state })
+    return json({ url: `/__mock_gateway/${sid}`, slot: slotNo })
   }
   if (path === '/api/photoguard/sync' && method === 'POST') {
     if (!teacher) return err(403, 'forbidden', '교사만 할 수 있어요.')
@@ -264,9 +287,10 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
     if (!s) return err(404, 'not_found', '찾을 수 없어요.')
     const slot = findSlot(s)
     // 복귀 없이 팝업이 닫힘 → 목에서는 게이트웨이가 취소한 것으로 본다(실서버는 상태 조회 API로 확인)
-    if (slot?.state === 'pending' && !s.result) Object.assign(slot, { state: 'empty' })
-    const hint = s.result === 'delivery_unknown' && slot?.state === 'pending' ? { hint: '확인 중' } : {}
-    return json({ kind: s.kind, target_id: s.target_id, slot: s.slot, slot_state: slot?.state ?? 'empty', ...hint })
+    if (slot?.state === 'pending' && !s.result) clearSlot(s)
+    const after = findSlot(s)
+    const hint = s.result === 'delivery_unknown' && after?.state === 'pending' ? { hint: '확인 중' } : {}
+    return json({ kind: s.kind, target_id: s.target_id, slot: s.slot, slot_state: after?.state ?? 'empty', ...hint })
   }
   if (path === '/api/photoguard/return' && method === 'GET') {
     const sid = u.searchParams.get('photoguard_session') ?? ''
@@ -276,8 +300,8 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
     s.result = result
     const slot = findSlot(s)
     if (result === 'delivered' && slot?.state === 'pending') storePhoto(s)
-    if (['failed', 'cancelled', 'expired'].includes(result) && slot?.state === 'pending') Object.assign(slot, { state: 'empty' })
-    return json({ kind: s.kind, target_id: s.target_id, slot: s.slot, result, stored: slot?.state === 'stored' })
+    if (['failed', 'cancelled', 'expired'].includes(result) && slot?.state === 'pending') clearSlot(s)
+    return json({ kind: s.kind, target_id: s.target_id, slot: s.slot, result, stored: findSlot(s)?.state === 'stored' })
   }
   return err(404, 'not_found', '없는 주소예요.')
 }
