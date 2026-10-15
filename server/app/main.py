@@ -1,4 +1,4 @@
-"""가상 알림장 API 앱. 보안 헤더·본문 상한·Origin 검사·고정 오류 응답을 최외곽 한 곳에서 적용한다 (app_factory 축약)."""
+"""도담도담 API 앱. 보안 헤더·본문 상한·Origin 검사·고정 오류 응답을 최외곽 한 곳에서 적용한다 (app_factory 축약)."""
 
 import logging
 from contextlib import asynccontextmanager
@@ -94,7 +94,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-fastapi_app = FastAPI(title="가상 알림장", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+fastapi_app = FastAPI(title="도담도담", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 for r in (routes_auth.router, routes_content.router, routes_photoguard.router):
     fastapi_app.include_router(r, prefix="/api")
 

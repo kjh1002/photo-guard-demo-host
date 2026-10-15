@@ -1,4 +1,4 @@
-# 가상 알림장(제휴사 데모). 게이트웨이와 별도 서버에서 독립 기동: caddy(TLS·정적 React·/api 프록시) + demo-host(FastAPI).
+# 도담도담(제휴사 데모). 게이트웨이와 별도 서버에서 독립 기동: caddy(TLS·정적 React·/api 프록시) + demo-host(FastAPI).
 # 비밀·호스트명은 .env 에서만 읽는다 (.env.example). 서비스 포트는 caddy의 80·443 외에 노출하지 않는다.
 # 이미지는 다이제스트로 고정한다 (SW 공급망 보안 가이드라인). 컨테이너마다 메모리·프로세스 수 상한.
 services:

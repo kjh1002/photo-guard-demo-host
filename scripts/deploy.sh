@@ -18,7 +18,7 @@ Register the demo as a partner on the GATEWAY server (photo-guard.cloud, /opt/ph
 into $PWD/.env (chmod 600). Replace demo.ezstudy.kr with this server's SITE_ADDRESS:
   cd /opt/photoguard/be && docker compose run --rm --no-deps -T \\
     -e PG_CLI_URL="postgresql+psycopg://svc_cli:\$(grep ^SVC_CLI_DB_PASSWORD= .env | cut -d= -f2-)@postgres/\$(grep ^POSTGRES_DB= .env | cut -d= -f2-)" \\
-    api python -m app.cli create-partner --name "가상 알림장(데모)" --env live \\
+    api python -m app.cli create-partner --name "도담도담(데모)" --env live \\
     --callback https://demo.ezstudy.kr/api/photoguard/callback --return https://demo.ezstudy.kr/photoguard/return
 MSG
     exit 1

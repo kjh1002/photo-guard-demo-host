@@ -113,20 +113,25 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
           <span className="counter">{body.length.toLocaleString()} / {BODY_MAX.toLocaleString()}</span>
         </label>
 
-        <div>
-          <div className="head"><h3>사진 <span className="hint">({photos.length} / {max}장)</span></h3><button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button></div>
-          <div className="slots" style={{ marginTop: 8 }}>
-            {[...photos, ...(popupRow ? [popupRow] : [])].map((p, i) => (
-              <Slot key={p.slot} p={p} label={`${i + 1}`} busy={busy || !!pg.open} onAdd={addPhoto} onRemove={() => removePhoto(p.slot)} onRefresh={() => pg.sync(id, p.slot)}
-                popup={pg.open?.slot === p.slot ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
-            ))}
-            {canAdd && (
-              <div className="slot add"><span className="n">{photos.length + 1}</span>
-                <button className="btn sm" onClick={addPhoto} disabled={busy}>사진 추가</button>
-              </div>
-            )}
+        <div className="attach-wrap">
+          <h3>첨부파일</h3>
+          <div className="attach">
+            <div className="attach-head">
+              <span>사진 <b className="count">({photos.length}/{max})</b></span>
+              <button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button>
+            </div>
+            <div className="attach-body slots">
+              {[...photos, ...(popupRow ? [popupRow] : [])].map((p, i) => (
+                <Slot key={p.slot} p={p} label={`${i + 1}`} busy={busy || !!pg.open} onAdd={addPhoto} onRemove={() => removePhoto(p.slot)} onRefresh={() => pg.sync(id, p.slot)}
+                  popup={pg.open?.slot === p.slot ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
+              ))}
+              {canAdd && <AddTile onClick={addPhoto} disabled={busy} />}
+            </div>
           </div>
-          {photos.length >= max && !popupRow && <p className="hint">사진은 {max}장까지 넣을 수 있어요. 더 넣으려면 사진을 삭제하거나 처리 중인 사진을 비워 주세요.</p>}
+          <p className="hint attach-note">
+            사진: 10MB 미만의 jpg, jpeg, png 파일을 올릴 수 있습니다.<br />
+            사진은 최대 {max}장이며, 우리반 사진지킴이에서 얼굴을 가린 뒤 등록됩니다.
+          </p>
         </div>
 
         <div className="settings">
@@ -152,6 +157,7 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
   )
 }
 
+/* 정사각 타일 하나. 사진·처리 중·빈 칸(+)을 같은 크기로 */
 export function Slot({ p, busy, onAdd, onRemove, onRefresh, label, popup }: {
   p: AlbumPhoto; busy: boolean; onAdd: () => void; onRemove: () => void; onRefresh: () => void; label?: string
   popup?: { focus: () => void; cancel: () => void } // 이 칸의 사진지킴이 팝업이 열려 있음
@@ -159,33 +165,38 @@ export function Slot({ p, busy, onAdd, onRemove, onRefresh, label, popup }: {
   const n = label ?? `${p.slot}`
   if (popup) {
     return (
-      <div className="slot pending"><span className="n">{n}</span><div className="spinner" />처리 중 — 팝업에서 진행해 주세요
-        <div className="actions"><button className="btn sm" onClick={popup.focus}>팝업 다시 보기</button><button className="btn sm ghost" onClick={popup.cancel}>취소</button></div>
+      <div className="slot pending"><span className="n">{n}</span><div className="spinner" /><span>팝업에서 진행 중</span>
+        <div className="actions"><button className="btn xs" onClick={popup.focus}>팝업 보기</button><button className="btn xs ghost" onClick={popup.cancel}>취소</button></div>
       </div>
     )
   }
   if (p.state === 'stored' && p.photo_id) {
     return (
-      <div className="slot stored">
+      <div className="slot stored" title={exposedLabel(p.exposed)}>
         <img src={`/api/photos/${p.photo_id}`} alt={`사진 ${n}`} />
-        <div className="cap"><span>{exposedLabel(p.exposed)}</span><button className="btn" onClick={onRemove} disabled={busy}>삭제</button></div>
+        <button type="button" className="x" onClick={onRemove} disabled={busy} aria-label={`사진 ${n} 삭제`}>×</button>
+        <div className="cap">{exposedLabel(p.exposed)}</div>
       </div>
     )
   }
   if (p.state === 'pending') {
     return (
-      <div className="slot pending"><span className="n">{n}</span><div className="spinner" />사진지킴이에서 처리 중…
+      <div className="slot pending"><span className="n">{n}</span><div className="spinner" /><span>사진지킴이 처리 중</span>
         <div className="actions">
-          <button className="btn sm" onClick={onRefresh} disabled={busy}>상태 확인</button>
-          <button className="btn sm ghost" onClick={onRemove} disabled={busy} title="응답이 오지 않을 때 이 자리를 비워요">비우기</button>
+          <button className="btn xs" onClick={onRefresh} disabled={busy}>상태 확인</button>
+          <button className="btn xs ghost" onClick={onRemove} disabled={busy} title="응답이 오지 않을 때 이 자리를 비워요">비우기</button>
         </div>
       </div>
     )
   }
+  return <AddTile onClick={onAdd} disabled={busy} />
+}
+
+/* '+' 타일: 누르면 사진지킴이 팝업이 열린다 */
+export function AddTile({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
   return (
-    <div className="slot"><span className="n">{n}</span>
-      {p.state === 'failed' && <span className="chip bad">받지 못했어요</span>}
-      <button className="btn sm" onClick={onAdd} disabled={busy}>사진 추가</button>
-    </div>
+    <button type="button" className="slot add" onClick={onClick} disabled={disabled} aria-label="사진 추가">
+      <span className="plus" aria-hidden="true">+</span>
+    </button>
   )
 }

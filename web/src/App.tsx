@@ -36,7 +36,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="appbar">
-        <a className="brand" href={'#' + home}><i aria-hidden="true" />가상 알림장</a>
+        <a className="brand" href={'#' + home}><i aria-hidden="true" />도담도담</a>
         <nav className="nav">
           {nav.map(([p, label]) => <a key={p} href={'#' + p} className={route.startsWith(p) ? 'on' : ''}>{label}</a>)}
         </nav>

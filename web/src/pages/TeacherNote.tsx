@@ -108,8 +108,8 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
           <span className="counter">{body.length.toLocaleString()} / {BODY_MAX.toLocaleString()}</span>
         </label>
         <div>
-          <div className="head"><h3>사진 <span className="hint">(1장)</span></h3>{nid && <button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button>}</div>
-          <div className="slots" style={{ marginTop: 8, maxWidth: 220 }}>
+          <div className="head"><h3>첨부파일 <span className="hint">(사진 1장)</span></h3>{nid && <button className="btn sm ghost" onClick={reload} disabled={busy}>새로고침</button>}</div>
+          <div className="slots" style={{ marginTop: 8 }}>
             <Slot p={slot} label="" busy={busy || !childId || !!pg.open} onAdd={addPhoto} onRemove={removePhoto} onRefresh={() => { if (nid) pg.sync(nid) }}
               popup={pg.open ? { focus: pg.focus, cancel: pg.cancel } : undefined} />
           </div>

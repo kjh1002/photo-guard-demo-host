@@ -1,4 +1,4 @@
-# 가상 알림장 서버 API (v1)
+# 도담도담 서버 API (v1)
 
 접두 `/api`. JSON. 오류 `{code, message}`(한국어). 세션 쿠키 `dh_session`(HttpOnly·Secure·SameSite=Lax). 상태 변경 요청(POST/PUT/DELETE)은 `X-CSRF-Token`(= `GET /api/me`의 `csrf_token`) 필수.
 
