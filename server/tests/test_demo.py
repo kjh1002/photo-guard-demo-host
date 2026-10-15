@@ -90,6 +90,7 @@ def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
     assert client.post(f"/api/albums/{album_id}/send", headers=h).status_code == 409
     mine = next(a for a in client.get("/api/albums").json() if a["album_id"] == album_id)
     assert mine["pending_count"] == 1 and mine["photo_count"] == 0 and mine["status"] == "draft"
+    assert type(mine["pending_count"]) is int and type(mine["photo_count"]) is int  # bool(True == 1)로 직렬화되면 화면에 숫자가 빠진다
     # 취소 복귀 → 칸 비움
     r = client.get("/api/photoguard/return", params={"photoguard_session": call["session_id"],
                                                      "photoguard_result": "cancelled",
@@ -143,7 +144,7 @@ def test_album_callback_end_to_end(client, fake_gateway):
     assert client.post(f"/api/albums/{album_id}/send", headers=h).status_code == 200
     login(client, "parent-haneul")
     row = next(a for a in client.get("/api/albums").json() if a["album_id"] == album_id)
-    assert row["photo_count"] == 1 and row["sent_at"] and "status" not in row
+    assert row["photo_count"] == 1 and type(row["photo_count"]) is int and row["sent_at"] and "status" not in row
     detail = client.get(f"/api/albums/{album_id}").json()
     assert detail["photos"] == [{"photo_id": photo_id, "slot": 1, "exposed": [{"child_id": int(haneul), "name": "하늘"}]}]
     img = client.get(f"/api/photos/{photo_id}")

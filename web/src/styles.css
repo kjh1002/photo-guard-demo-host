@@ -30,6 +30,15 @@ a { color: var(--accent); }
 .nav a.on { color: var(--accent); border-bottom-color: var(--accent); }
 .user { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 15px; color: var(--ink-2); }
 .user .btn { padding: 4px 8px; }
+/* 좁은 화면: 머리글은 브랜드·메뉴 한 줄, 반·이름·로그아웃은 아래 줄에 왼쪽 정렬 */
+@media (max-width: 640px) {
+  .appbar { gap: 8px 16px; padding-top: 8px; padding-bottom: 8px; min-height: 0; }
+  .nav a { padding: 10px 10px; font-size: 16px; }
+  .user { margin-left: 0; width: 100%; justify-content: space-between; font-size: 14px; }
+  .user .btn { margin-left: auto; }
+  .main { padding-top: 24px; padding-bottom: 56px; gap: 20px; }
+  h2 { font-size: 26px; }
+}
 .main { padding: 36px max(16px, calc((100% - var(--wrap)) / 2)) 80px; display: grid; gap: 28px; align-content: start; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .center { text-align: center; padding: 48px 0; color: var(--muted); }

@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Response
 from fastapi import Path as PathParam
 from pydantic import Field
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.auth import conflict, my_child_ids, not_found, require_decided, require_teacher
@@ -96,9 +96,10 @@ def create_album(body: AlbumIn, user: User = Depends(require_teacher), db: Sessi
 
 @router.get("/albums")
 def list_albums(user: User = Depends(require_decided), db: Session = Depends(get_db)):
-    stored = func.sum(AlbumPhoto.state == "stored")
-    pending = func.sum(AlbumPhoto.state == "pending")
-    q = select(Album, func.coalesce(stored, 0), func.coalesce(pending, 0)).outerjoin(
+    # count(case) 로 정수를 받는다. sum(불리언식)은 SQLAlchemy 가 결과를 Boolean 으로 해석해 true/false 로 직렬화됐다
+    stored = func.count(case((AlbumPhoto.state == "stored", 1)))
+    pending = func.count(case((AlbumPhoto.state == "pending", 1)))
+    q = select(Album, stored, pending).outerjoin(
         AlbumPhoto, AlbumPhoto.album_id == Album.id
     ).where(Album.class_name == user.class_name).group_by(Album.id).order_by(Album.id.desc())
     if user.role == "parent":

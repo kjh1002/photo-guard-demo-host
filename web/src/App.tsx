@@ -9,6 +9,12 @@ import { TeacherAlbumCompose, TeacherAlbums, TeacherNewAlbum } from './pages/Tea
 import { TeacherNoteCompose, TeacherNotes } from './pages/TeacherNote'
 import { ReturnPage } from './pages/Return'
 
+// 이름 뒤 호칭. 시드 이름이 이미 '선생님'으로 끝나면('담임 선생님') 겹쳐 붙이지 않는다
+const roleLabel = (name: string, role: 'teacher' | 'parent') => {
+  const suffix = role === 'teacher' ? '선생님' : '학부모'
+  return name.endsWith(suffix) ? name : `${name} ${suffix}`
+}
+
 export default function App() {
   const route = useRoute()
   // undefined=확인 중, null=비로그인
@@ -42,7 +48,7 @@ export default function App() {
         </nav>
         <div className="user">
           <span>{me.class_name}</span>
-          <span>{me.name} {me.role === 'teacher' ? '선생님' : '학부모'}</span>
+          <span>{roleLabel(me.name, me.role)}</span>
           <button className="btn sm ghost" onClick={logout}>로그아웃</button>
         </div>
       </header>
