@@ -27,6 +27,7 @@ function mockPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), ...(process.env.VITE_MOCK === '1' ? [mockPlugin()] : [])],
+  build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   server: {
     // 데모 서버(FastAPI) 개발 포트
     proxy: process.env.VITE_MOCK === '1' ? undefined : { '/api': 'http://localhost:8001' },

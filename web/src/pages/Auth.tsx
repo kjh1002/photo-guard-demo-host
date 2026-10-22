@@ -16,7 +16,7 @@ export function Login({ onDone }: { onDone: () => Promise<void> }) {
   return (
     <div className="auth">
       <form className="card" onSubmit={submit}>
-        <h2>도담도담</h2>
+        <h2 className="logo">도담도담</h2>
         <p className="hint">우리반 사진지킴이 제휴 시연용 알림장이에요.</p>
         <label>아이디<input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required /></label>
         <label>비밀번호<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required /></label>
