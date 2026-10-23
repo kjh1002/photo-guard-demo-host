@@ -16,5 +16,8 @@ export const Page = ({ title, right, children }: { title: string; right?: ReactN
     {children}
   </div>
 )
+export const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="group"><h3>{title}</h3>{children}</section>
+)
 export const Loading = () => <p className="center">불러오는 중…</p>
 export const ErrorNote = ({ msg }: { msg: string }) => <p className="note bad" role="alert">{msg}</p>

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { api } from '../api/client'
 import type { FaceShare } from '../api/types'
-import { ErrorNote, Loading, Page } from '../ui'
+import { ErrorNote, Group, Loading, Page } from '../ui'
+import { PhotoGrid } from '../viewer'
 import { errMsg, exposedLabel, fmtDate, titleOr, useLoad } from '../lib'
 
 export function ParentAlbums() {
@@ -32,14 +33,9 @@ export function ParentAlbum({ id }: { id: string }) {
         <>
           <p className="hint">{fmtDate(data.sent_at)}</p>
           {data.body && <p className="body-text">{data.body}</p>}
-          <div className="photos">
-            {data.photos.filter((p) => p.photo_id).map((p, i) => (
-              <figure className="photo" key={p.slot} style={{ margin: 0 }}>
-                <img src={`/api/photos/${p.photo_id}`} alt={`앨범 사진 ${i + 1}`} />
-                <figcaption className="cap">{exposedLabel(p.exposed)}</figcaption>
-              </figure>
-            ))}
-          </div>
+          <PhotoGrid items={data.photos.filter((p) => p.photo_id).map((p, i) => ({
+            src: `/api/photos/${p.photo_id}`, alt: `앨범 사진 ${i + 1}`, caption: exposedLabel(p.exposed), file: `도담도담-앨범-${i + 1}.jpg`,
+          }))} />
         </>
       )}
     </Page>
@@ -76,10 +72,7 @@ export function ParentNote({ id }: { id: string }) {
           <p className="hint">{data.child.name}에게 · {fmtDate(data.sent_at)}</p>
           {data.body && <p className="body-text">{data.body}</p>}
           {data.photo_id && (
-            <figure className="photo" style={{ margin: 0, maxWidth: 480 }}>
-              <img src={`/api/photos/${data.photo_id}`} alt="알림장 사진" />
-              <figcaption className="cap">{data.exposed ? `보여주는 아이: ${data.child.name}` : '모두 가린 사진'}</figcaption>
-            </figure>
+            <PhotoGrid single items={[{ src: `/api/photos/${data.photo_id}`, alt: '알림장 사진', caption: data.exposed ? `보여주는 아이: ${data.child.name}` : '모두 가린 사진', file: '도담도담-알림장.jpg' }]} />
           )}
         </>
       )}
@@ -87,7 +80,8 @@ export function ParentNote({ id }: { id: string }) {
   )
 }
 
-export function ConsentPage() {
+/* 마이페이지의 얼굴 공개 동의 설정 */
+export function ConsentSettings() {
   const { data, error, reload } = useLoad(() => api.consent(), [])
   const [picked, setV] = useState<FaceShare | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -99,7 +93,7 @@ export function ConsentPage() {
     try { await api.setConsent(v); setMsg('저장했어요. 다음 사진부터 반영돼요.'); reload() } catch (e) { setErr(errMsg(e)) }
   }
   return (
-    <Page title="얼굴 공개 동의 설정">
+    <Group title="얼굴 공개 동의">
       {error && <ErrorNote msg={error} />}
       {!data ? <Loading /> : (
         <div className="card">
@@ -115,6 +109,6 @@ export function ConsentPage() {
           <div className="actions"><button className="btn primary" disabled={!v || v === data.face_share} onClick={save}>저장</button></div>
         </div>
       )}
-    </Page>
+    </Group>
   )
 }

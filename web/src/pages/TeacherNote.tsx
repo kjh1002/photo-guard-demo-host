@@ -1,27 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
-import type { Note } from '../api/types'
-import { ConsentChip, ErrorNote, Loading, Page, StatusChip } from '../ui'
+import type { Note, NoteRow } from '../api/types'
+import { ConsentChip, ErrorNote, Group, Loading, Page, StatusChip } from '../ui'
 import { errMsg, fmtDate, go, titleOr, useLoad } from '../lib'
 import { openPopup, usePhotoguardPopup } from '../photoguard'
 import { Slot } from './TeacherAlbum'
+import { PhotoGrid } from '../viewer'
 
 export function TeacherNotes() {
   const { data, error } = useLoad(() => api.notes(), [])
+  const drafts = data?.filter((n) => n.status === 'draft') ?? []
+  const sent = data?.filter((n) => n.status !== 'draft') ?? []
+  const row = (n: NoteRow) => (
+    <a key={n.note_id} className="row" href={`#/t/notes/${n.note_id}`}>
+      <b>{titleOr(n.title)}</b>
+      {n.photo_state === 'pending' ? <span className="chip warn">사진 처리 중</span> : n.has_photo && <span className="chip accent">사진</span>}
+      <small>{n.child.name} · {fmtDate(n.sent_at ?? n.created_at)}</small>
+    </a>
+  )
   return (
     <Page title="알림장" right={<a className="btn primary sm" href="#/t/notes/new">알림장 작성</a>}>
       {error && <ErrorNote msg={error} />}
       {!data ? <Loading /> : data.length === 0 ? <p className="center">아직 알림장이 없어요.</p> : (
-        <div className="list">
-          {data.map((n) => (
-            <a key={n.note_id} className="row" href={`#/t/notes/${n.note_id}`}>
-              <StatusChip status={n.status} />
-              <b>{titleOr(n.title)}</b>
-              {n.photo_state === 'pending' ? <span className="chip warn">사진 처리 중</span> : n.has_photo && <span className="chip accent">사진</span>}
-              <small>{n.child.name} · {fmtDate(n.sent_at ?? n.created_at)}</small>
-            </a>
-          ))}
-        </div>
+        <>
+          {drafts.length > 0 && <Group title="작성 중"><div className="list">{drafts.map(row)}</div></Group>}
+          <Group title="보낸 알림장">{sent.length ? <div className="list">{sent.map(row)}</div> : <p className="hint">아직 보낸 알림장이 없어요.</p>}</Group>
+        </>
       )}
     </Page>
   )
@@ -81,10 +85,7 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
         <p className="hint"><StatusChip status="sent" /> {data.child.name}에게 · {fmtDate(data.sent_at)}</p>
         {data.body && <p className="body-text">{data.body}</p>}
         {data.photo_id && (
-          <figure className="photo" style={{ margin: 0, maxWidth: 480 }}>
-            <img src={`/api/photos/${data.photo_id}`} alt="알림장 사진" />
-            <figcaption className="cap">{data.exposed ? `보여주는 아이: ${data.child.name}` : '모두 가린 사진'}</figcaption>
-          </figure>
+          <PhotoGrid single items={[{ src: `/api/photos/${data.photo_id}`, alt: '알림장 사진', caption: data.exposed ? `보여주는 아이: ${data.child.name}` : '모두 가린 사진', file: '도담도담-알림장.jpg' }]} />
         )}
       </Page>
     )

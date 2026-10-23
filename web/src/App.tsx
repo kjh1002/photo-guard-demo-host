@@ -4,7 +4,8 @@ import type { FaceShare, Me } from './api/types'
 import { ErrorNote, Loading } from './ui'
 import { errMsg, go, useLoad, useRoute } from './lib'
 import { Login, Signup } from './pages/Auth'
-import { ConsentPage, ParentAlbum, ParentAlbums, ParentNote, ParentNotes } from './pages/Parent'
+import { ParentAlbum, ParentAlbums, ParentNote, ParentNotes } from './pages/Parent'
+import { MyPage } from './pages/My'
 import { TeacherAlbumCompose, TeacherAlbums, TeacherNewAlbum } from './pages/TeacherAlbum'
 import { TeacherNoteCompose, TeacherNotes } from './pages/TeacherNote'
 import { ReturnPage } from './pages/Return'
@@ -37,7 +38,7 @@ export default function App() {
   const home = me.role === 'teacher' ? '/t/albums' : '/albums'
   const nav = me.role === 'teacher'
     ? [['/t/albums', '앨범'], ['/t/notes', '알림장']]
-    : [['/albums', '앨범'], ['/notes', '알림장'], ['/consent', '동의 설정']]
+    : [['/albums', '앨범'], ['/notes', '알림장']]
 
   return (
     <div className="app">
@@ -47,8 +48,7 @@ export default function App() {
           {nav.map(([p, label]) => <a key={p} href={'#' + p} className={route.startsWith(p) ? 'on' : ''}>{label}</a>)}
         </nav>
         <div className="user">
-          <span>{me.class_name}</span>
-          <span>{roleLabel(me.name, me.role)}</span>
+          <a href="#/me" className={route === '/me' ? 'on' : ''}><span>{me.class_name}</span><span>{roleLabel(me.name, me.role)}</span></a>
           <button className="btn sm ghost" onClick={logout}>로그아웃</button>
         </div>
       </header>
@@ -61,6 +61,7 @@ function Routes({ route, me, home }: { route: string; me: Me; home: string }) {
   const seg = route.split('/').filter(Boolean)
   const teacher = me.role === 'teacher'
   if (route === '/photoguard/return') return <ReturnPage />
+  if (route === '/me') return <MyPage me={me} />
   if (teacher && seg[0] === 't') {
     if (seg[1] === 'albums' && seg[2] === 'new') return <TeacherNewAlbum />
     if (seg[1] === 'albums' && seg[2]) return <TeacherAlbumCompose id={seg[2]} key={seg[2]} />
@@ -74,7 +75,6 @@ function Routes({ route, me, home }: { route: string; me: Me; home: string }) {
     if (seg[0] === 'albums') return <ParentAlbums />
     if (seg[0] === 'notes' && seg[1]) return <ParentNote id={seg[1]} />
     if (seg[0] === 'notes') return <ParentNotes />
-    if (seg[0] === 'consent') return <ConsentPage />
   }
   // 모르는 주소·역할 불일치 → 홈
   return <Redirect to={home} />

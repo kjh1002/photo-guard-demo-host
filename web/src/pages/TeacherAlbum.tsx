@@ -1,26 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
-import type { AlbumPhoto } from '../api/types'
-import { ErrorNote, Loading, Page, StatusChip } from '../ui'
+import type { AlbumPhoto, AlbumRow } from '../api/types'
+import { ErrorNote, Group, Loading, Page, StatusChip } from '../ui'
 import { errMsg, exposedLabel, fmtDate, go, titleOr, useLoad } from '../lib'
 import { openPopup, usePhotoguardPopup } from '../photoguard'
+import { PhotoGrid } from '../viewer'
 
 export function TeacherAlbums() {
   const { data, error } = useLoad(() => api.albums(), [])
+  const drafts = data?.filter((a) => a.status === 'draft') ?? []
+  const sent = data?.filter((a) => a.status !== 'draft') ?? []
+  const row = (a: AlbumRow) => (
+    <a key={a.album_id} className="row" href={`#/t/albums/${a.album_id}`}>
+      <b>{titleOr(a.title)}</b>
+      {!!a.pending_count && <span className="chip warn">처리 중 {a.pending_count}</span>}
+      <small>사진 {a.photo_count}장 · {fmtDate(a.sent_at ?? a.created_at)}</small>
+    </a>
+  )
   return (
     <Page title="앨범" right={<a className="btn primary sm" href="#/t/albums/new">앨범 작성</a>}>
       {error && <ErrorNote msg={error} />}
       {!data ? <Loading /> : data.length === 0 ? <p className="center">아직 앨범이 없어요.</p> : (
-        <div className="list">
-          {data.map((a) => (
-            <a key={a.album_id} className="row" href={`#/t/albums/${a.album_id}`}>
-              <StatusChip status={a.status} />
-              <b>{titleOr(a.title)}</b>
-              {!!a.pending_count && <span className="chip warn">처리 중 {a.pending_count}</span>}
-              <small>사진 {a.photo_count}장 · {fmtDate(a.sent_at ?? a.created_at)}</small>
-            </a>
-          ))}
-        </div>
+        <>
+          {drafts.length > 0 && <Group title="작성 중"><div className="list">{drafts.map(row)}</div></Group>}
+          <Group title="보낸 앨범">{sent.length ? <div className="list">{sent.map(row)}</div> : <p className="hint">아직 보낸 앨범이 없어요.</p>}</Group>
+        </>
       )}
     </Page>
   )
@@ -92,14 +96,9 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
       <Page title={titleOr(data.title)} right={<a className="btn sm" href="#/t/albums">목록</a>}>
         <p className="hint"><StatusChip status="sent" /> {fmtDate(data.sent_at)}</p>
         {data.body && <p className="body-text">{data.body}</p>}
-        <div className="photos">
-          {data.photos.filter((p) => p.photo_id).map((p, i) => (
-            <figure className="photo" key={p.slot} style={{ margin: 0 }}>
-              <img src={`/api/photos/${p.photo_id}`} alt={`앨범 사진 ${i + 1}`} />
-              <figcaption className="cap">{exposedLabel(p.exposed)}</figcaption>
-            </figure>
-          ))}
-        </div>
+        <PhotoGrid items={data.photos.filter((p) => p.photo_id).map((p, i) => ({
+          src: `/api/photos/${p.photo_id}`, alt: `앨범 사진 ${i + 1}`, caption: exposedLabel(p.exposed), file: `도담도담-앨범-${i + 1}.jpg`,
+        }))} />
       </Page>
     )
   }
