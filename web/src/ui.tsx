@@ -19,5 +19,21 @@ export const Page = ({ title, right, children }: { title: string; right?: ReactN
 export const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="group"><h3>{title}</h3>{children}</section>
 )
+export type ListTab = 'drafts' | 'sent'
+export function Tabs<K extends string>({ value, onChange, items }: {
+  value: K
+  onChange: (k: K) => void
+  items: { key: K; label: string; count?: number; dot?: boolean }[]
+}) {
+  return (
+    <div className="tabs" role="tablist">
+      {items.map((t) => (
+        <button key={t.key} type="button" role="tab" className="tab" aria-selected={t.key === value} onClick={() => onChange(t.key)}>
+          {t.label}{t.count !== undefined && <span className="n">{t.count}</span>}{t.dot && <span className="dot" aria-label="처리 중인 사진 있음" />}
+        </button>
+      ))}
+    </div>
+  )
+}
 export const Loading = () => <p className="center">불러오는 중…</p>
 export const ErrorNote = ({ msg }: { msg: string }) => <p className="note bad" role="alert">{msg}</p>

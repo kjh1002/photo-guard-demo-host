@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { AlbumPhoto, AlbumRow } from '../api/types'
-import { ErrorNote, Group, Loading, Page, StatusChip } from '../ui'
+import { ErrorNote, Loading, Page, StatusChip, Tabs, type ListTab } from '../ui'
 import { errMsg, exposedLabel, fmtDate, go, titleOr, useLoad } from '../lib'
 import { openPopup, usePhotoguardPopup } from '../photoguard'
 import { PhotoGrid } from '../viewer'
 
 export function TeacherAlbums() {
   const { data, error } = useLoad(() => api.albums(), [])
+  const [picked, setTab] = useState<ListTab | null>(null)
   const drafts = data?.filter((a) => a.status === 'draft') ?? []
   const sent = data?.filter((a) => a.status !== 'draft') ?? []
+  const tab = picked ?? (drafts.length ? 'drafts' : 'sent')
+  const list = tab === 'drafts' ? drafts : sent
   const row = (a: AlbumRow) => (
     <a key={a.album_id} className="row" href={`#/t/albums/${a.album_id}`}>
       <b>{titleOr(a.title)}</b>
@@ -20,10 +23,14 @@ export function TeacherAlbums() {
   return (
     <Page title="앨범" right={<a className="btn primary sm" href="#/t/albums/new">앨범 작성</a>}>
       {error && <ErrorNote msg={error} />}
-      {!data ? <Loading /> : data.length === 0 ? <p className="center">아직 앨범이 없어요.</p> : (
+      {!data ? <Loading /> : (
         <>
-          {drafts.length > 0 && <Group title="작성 중"><div className="list">{drafts.map(row)}</div></Group>}
-          <Group title="보낸 앨범">{sent.length ? <div className="list">{sent.map(row)}</div> : <p className="hint">아직 보낸 앨범이 없어요.</p>}</Group>
+          <Tabs value={tab} onChange={setTab} items={[
+            { key: 'drafts', label: '작성 중', count: drafts.length, dot: drafts.some((a) => !!a.pending_count) },
+            { key: 'sent', label: '보낸 앨범', count: sent.length },
+          ]} />
+          {list.length ? <div className="list">{list.map(row)}</div>
+            : <p className="center">{tab === 'drafts' ? '작성 중인 앨범이 없어요.' : '아직 보낸 앨범이 없어요.'}</p>}
         </>
       )}
     </Page>

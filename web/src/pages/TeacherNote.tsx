@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { Note, NoteRow } from '../api/types'
-import { ConsentChip, ErrorNote, Group, Loading, Page, StatusChip } from '../ui'
+import { ConsentChip, ErrorNote, Loading, Page, StatusChip, Tabs, type ListTab } from '../ui'
 import { errMsg, fmtDate, go, titleOr, useLoad } from '../lib'
 import { openPopup, usePhotoguardPopup } from '../photoguard'
 import { Slot } from './TeacherAlbum'
@@ -9,8 +9,11 @@ import { PhotoGrid } from '../viewer'
 
 export function TeacherNotes() {
   const { data, error } = useLoad(() => api.notes(), [])
+  const [picked, setTab] = useState<ListTab | null>(null)
   const drafts = data?.filter((n) => n.status === 'draft') ?? []
   const sent = data?.filter((n) => n.status !== 'draft') ?? []
+  const tab = picked ?? (drafts.length ? 'drafts' : 'sent')
+  const list = tab === 'drafts' ? drafts : sent
   const row = (n: NoteRow) => (
     <a key={n.note_id} className="row" href={`#/t/notes/${n.note_id}`}>
       <b>{titleOr(n.title)}</b>
@@ -21,10 +24,14 @@ export function TeacherNotes() {
   return (
     <Page title="알림장" right={<a className="btn primary sm" href="#/t/notes/new">알림장 작성</a>}>
       {error && <ErrorNote msg={error} />}
-      {!data ? <Loading /> : data.length === 0 ? <p className="center">아직 알림장이 없어요.</p> : (
+      {!data ? <Loading /> : (
         <>
-          {drafts.length > 0 && <Group title="작성 중"><div className="list">{drafts.map(row)}</div></Group>}
-          <Group title="보낸 알림장">{sent.length ? <div className="list">{sent.map(row)}</div> : <p className="hint">아직 보낸 알림장이 없어요.</p>}</Group>
+          <Tabs value={tab} onChange={setTab} items={[
+            { key: 'drafts', label: '작성 중', count: drafts.length, dot: drafts.some((n) => n.photo_state === 'pending') },
+            { key: 'sent', label: '보낸 알림장', count: sent.length },
+          ]} />
+          {list.length ? <div className="list">{list.map(row)}</div>
+            : <p className="center">{tab === 'drafts' ? '작성 중인 알림장이 없어요.' : '아직 보낸 알림장이 없어요.'}</p>}
         </>
       )}
     </Page>
