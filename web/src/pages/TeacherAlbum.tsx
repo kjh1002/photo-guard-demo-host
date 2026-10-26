@@ -13,7 +13,7 @@ export function TeacherAlbums() {
   const row = (a: AlbumRow) => (
     <a key={a.album_id} className="row" href={`#/t/albums/${a.album_id}`}>
       <b>{titleOr(a.title)}</b>
-      {!!a.pending_count && <span className="chip warn">처리 중 {a.pending_count}</span>}
+      {!!a.pending_count && <span className="chip accent">처리 중 {a.pending_count}</span>}
       <small>사진 {a.photo_count}장 · {fmtDate(a.sent_at ?? a.created_at)}</small>
     </a>
   )

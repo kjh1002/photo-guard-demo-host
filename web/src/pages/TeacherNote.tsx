@@ -14,7 +14,7 @@ export function TeacherNotes() {
   const row = (n: NoteRow) => (
     <a key={n.note_id} className="row" href={`#/t/notes/${n.note_id}`}>
       <b>{titleOr(n.title)}</b>
-      {n.photo_state === 'pending' ? <span className="chip warn">사진 처리 중</span> : n.has_photo && <span className="chip accent">사진</span>}
+      {n.photo_state === 'pending' ? <span className="chip accent">사진 처리 중</span> : n.has_photo && <span className="chip accent">사진</span>}
       <small>{n.child.name} · {fmtDate(n.sent_at ?? n.created_at)}</small>
     </a>
   )
