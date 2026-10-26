@@ -167,9 +167,16 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
   const myChild = user.child_id ?? ''
 
   if (path === '/api/auth/logout') { tokens.delete(tok!); return { status: 200, body: { ok: true }, headers: { 'Set-Cookie': 'dh_session=; Path=/; Max-Age=0' } } }
+  if (path === '/api/me' && method === 'PUT') {
+    const name = (b.name ?? '').trim()
+    if (!name || name.length > 32) return err(422, 'invalid', '이름은 1~32자로 적어 주세요.')
+    user.name = name
+    return json({ ok: true })
+  }
   if (path === '/api/me') {
     const me: Me = {
-      user_id: user.user_id, role: user.role, name: user.name, class_name: '무지개반', csrf_token: `csrf-${user.user_id}`,
+      user_id: user.user_id, login_id: user.login_id, role: user.role, name: user.name,
+      class_name: '무지개반', csrf_token: `csrf-${user.user_id}`,
       children: teacher ? children : [childOf(myChild)], consent_pending: !teacher && !consents.has(myChild),
     }
     return json(me)

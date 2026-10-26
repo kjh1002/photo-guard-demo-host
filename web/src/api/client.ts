@@ -55,6 +55,7 @@ export const api = {
     csrf = me.csrf_token
     return me
   },
+  updateMe: (b: { name: string }) => put<{ ok: boolean }>('/api/me', b),
 
   consent: () => get<Consent>('/api/consent'),
   setConsent: (face_share: FaceShare) => put<{ ok: boolean }>('/api/consent', { face_share }),

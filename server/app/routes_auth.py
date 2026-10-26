@@ -43,6 +43,10 @@ class ConsentIn(Strict):
     face_share: FaceShare
 
 
+class ProfileIn(Strict):
+    name: str = Field(min_length=1, max_length=32)
+
+
 def consent_of_child(db: Session, child_id: int) -> str:
     """원아의 동의 상태 → 게이트웨이 consent 값. 거부가 하나라도 있으면 denied, 행 없음은 unknown."""
     values = set(db.scalars(select(Consent.face_share).where(Consent.child_id == child_id)))
@@ -102,9 +106,16 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db), 
 @router.get("/me")
 def me(sess: LoginSession = Depends(current_session), user: User = Depends(current_user),
        db: Session = Depends(get_db)):
-    return {"user_id": user.id, "role": user.role, "name": user.name, "class_name": user.class_name,
-            "csrf_token": sess.csrf, "children": _children_of(db, user),
+    return {"user_id": user.id, "login_id": user.login_id, "role": user.role, "name": user.name,
+            "class_name": user.class_name, "csrf_token": sess.csrf, "children": _children_of(db, user),
             "consent_pending": auth.consent_pending(db, user)}
+
+
+@router.put("/me")
+def put_me(body: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    user.name = body.name
+    db.add(user)
+    return {"ok": True}
 
 
 @router.get("/consent")

@@ -52,16 +52,16 @@ export default function App() {
           <button className="btn sm ghost" onClick={logout}>로그아웃</button>
         </div>
       </header>
-      <Routes route={route} me={me} home={home} />
+      <Routes route={route} me={me} home={home} refresh={refreshMe} />
     </div>
   )
 }
 
-function Routes({ route, me, home }: { route: string; me: Me; home: string }) {
+function Routes({ route, me, home, refresh }: { route: string; me: Me; home: string; refresh: () => Promise<void> }) {
   const seg = route.split('/').filter(Boolean)
   const teacher = me.role === 'teacher'
   if (route === '/photoguard/return') return <ReturnPage />
-  if (route === '/me') return <MyPage me={me} />
+  if (route === '/me') return <MyPage me={me} refresh={refresh} />
   if (teacher && seg[0] === 't') {
     if (seg[1] === 'albums' && seg[2] === 'new') return <TeacherNewAlbum />
     if (seg[1] === 'albums' && seg[2]) return <TeacherAlbumCompose id={seg[2]} key={seg[2]} />

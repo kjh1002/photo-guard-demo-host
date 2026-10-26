@@ -314,3 +314,23 @@ def test_callback_body_limit(client):
     big = b"\x00" * (12 * 1024 * 1024 + 1)
     r = client.post("/api/photoguard/callback", content=big, headers={"Content-Type": "multipart/form-data; boundary=x"})
     assert r.status_code == 413
+
+
+def test_profile_update(client):
+    h = login(client, "parent-haneul")
+    before = client.get("/api/me").json()
+    assert before["login_id"] == "parent-haneul"
+    assert client.put("/api/me", json={"name": "하늘 어머니"}, headers=h).status_code == 200
+    me = client.get("/api/me").json()
+    assert (me["name"], me["role"], me["login_id"]) == ("하늘 어머니", "parent", "parent-haneul")
+    assert client.put("/api/me", json={"name": ""}, headers=h).status_code == 422
+    assert client.put("/api/me", json={"name": "x" * 33}, headers=h).status_code == 422
+    assert client.put("/api/me", json={"name": "x", "role": "teacher"}, headers=h).status_code == 422
+    assert client.put("/api/me", json={"name": before["name"]}, headers=h).status_code == 200
+    assert client.get("/api/me").json()["name"] == before["name"]
+
+    ht = login(client, "teacher")
+    name = client.get("/api/me").json()["name"]
+    assert client.put("/api/me", json={"name": "담임 선생님"}, headers=ht).status_code == 200
+    assert client.get("/api/me").json()["name"] == "담임 선생님"
+    assert client.put("/api/me", json={"name": name}, headers=ht).status_code == 200

@@ -10,8 +10,9 @@
 
 ## 인증 공통
 - `POST /api/auth/logout`
-- `GET /api/me` → `{user_id, role:"teacher"|"parent", name, class_name, csrf_token, children:[{child_id,name}], consent_pending:boolean}`
+- `GET /api/me` → `{user_id, login_id, role:"teacher"|"parent", name, class_name, csrf_token, children:[{child_id,name}], consent_pending:boolean}`
   - `consent_pending=true`(학부모, 동의 기록 없음)면 화면은 차단 모달을 띄우고 `PUT /api/consent` 전까지 다른 내용을 보여주지 않는다.
+- `PUT /api/me` `{name}` → `{ok}` (교사·학부모 공통. 이름 1~32자. 아이디·반·역할은 바꿀 수 없다)
 
 ## 학부모
 - `GET /api/consent` → `{face_share: "granted"|"denied"|null, decided_at, text_version, text}`

@@ -11,6 +11,7 @@ export interface ClassChild extends Child { face_share: ChildFaceShare }
 
 export interface Me {
   user_id: string
+  login_id: string
   role: 'teacher' | 'parent'
   name: string
   class_name: string
