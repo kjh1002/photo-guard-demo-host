@@ -5,3 +5,4 @@ select = ["E", "F", "W", "I", "B", "S"]
 ignore = ["B008"]  # FastAPI Depends() 기본값은 관용 패턴
 [lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106", "E501"]
+"app/photoguard_partner.py" = ["E501"]  # be 레포 sdk/python 원본 그대로 복사 (be ruff는 E 미적용). 수정하지 말고 다시 복사한다

@@ -53,7 +53,8 @@ async def _part_bytes(value) -> bytes:
 
 
 async def verify_callback(request: Request) -> tuple[dict, bytes, str]:
-    """연동가이드 §4 검사 (1)~(5)는 SDK가, (6) 멱등 처리는 호출 측이. 통과하면 (payload, photo_bytes, content_digest)."""
+    """연동가이드 §4 검사 (1)~(5)는 SDK가, (6) 멱등 처리는 호출 측이.
+    통과하면 (payload, photo_bytes, content_digest)."""
     form = await request.form()
     if "payload" not in form or "photo" not in form:
         raise BAD
@@ -61,6 +62,7 @@ async def verify_callback(request: Request) -> tuple[dict, bytes, str]:
     try:
         data = _pg().verify_callback(request.headers, payload_bytes, photo)
     except sdk.CallbackRejected as exc:
-        log.warning("callback rejected reason=%s delivery=%s", exc, request.headers.get("PhotoGuard-Delivery-Id", "-")[:64])
+        delivery = request.headers.get("PhotoGuard-Delivery-Id", "-")[:64]
+        log.warning("callback rejected reason=%s delivery=%s", exc, delivery)
         raise BAD from None
     return data, photo, hashlib.sha256(payload_bytes + photo).hexdigest()
