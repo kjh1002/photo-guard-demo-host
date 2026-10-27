@@ -62,6 +62,11 @@ def mark_replaced(db: Session, session_id: str | None) -> None:
         gs.status = "replaced"
 
 
+def visible_to_parent(db: Session, user: User, photo: Photo) -> bool:
+    """개별 사진은 보이는 아이의 가족에게만 간다 (게이트웨이 화면의 약속). 단체 사진은 반 전체."""
+    return photo.mode != "individual" or bool(set(json.loads(photo.exposed_child_ids)) & set(my_child_ids(db, user)))
+
+
 def exposed_list(db: Session, photo: Photo | None) -> list[dict]:
     if photo is None:
         return []
@@ -106,6 +111,9 @@ def list_albums(user: User = Depends(require_decided), db: Session = Depends(get
         q = q.where(Album.status == "sent")
     out = []
     for album, count, pending_count in db.execute(q):
+        if user.role == "parent":  # 내 아이가 아닌 개별 사진은 장수에서도 뺀다
+            count = sum(1 for ap in album_photos(db, album.id)
+                        if ap.photo_id and visible_to_parent(db, user, db.get(Photo, ap.photo_id)))
         row = {"album_id": album.id, "title": album.title, "created_at": album.created_at,
                "sent_at": album.sent_at, "photo_count": count}
         if user.role == "teacher":
@@ -122,9 +130,10 @@ def get_album(album_id: int, user: User = Depends(require_decided), db: Session 
         photo = db.get(Photo, ap.photo_id) if ap.photo_id else None
         if user.role == "teacher":
             photos.append({"slot": ap.slot, "photo_id": ap.photo_id, "state": ap.state,
+                           "mode": photo.mode if photo else None, "exposed": exposed_list(db, photo)})
+        elif photo is not None and visible_to_parent(db, user, photo):
+            photos.append({"photo_id": photo.id, "slot": ap.slot, "mode": photo.mode,
                            "exposed": exposed_list(db, photo)})
-        elif photo is not None:
-            photos.append({"photo_id": photo.id, "slot": ap.slot, "exposed": exposed_list(db, photo)})
     out = {"album_id": album.id, "title": album.title, "body": album.body, "sent_at": album.sent_at, "photos": photos}
     if user.role == "teacher":
         out.update(status=album.status, created_at=album.created_at, max_photos=ALBUM_MAX_PHOTOS)
@@ -260,6 +269,8 @@ def get_photo(photo_id: str = PathParam(pattern=r"^[0-9a-f]{32}$"), user: User =
     note = db.scalar(select(Note).where(Note.photo_id == photo_id)) if photo and ap is None else None
     if ap is not None:
         album_for(db, user, ap.album_id)
+        if user.role == "parent" and not visible_to_parent(db, user, photo):
+            raise not_found()
     elif note is not None:
         note_for(db, user, note.id)
     else:

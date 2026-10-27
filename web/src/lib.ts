@@ -40,5 +40,7 @@ export const fmtDate = (s: string | null | undefined) =>
   s ? new Date(s).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }) : ''
 export const titleOr = (t: string) => t.trim() || '무제'
 
-export const exposedLabel = (exposed: Child[]) =>
-  exposed.length ? `보여주는 아이: ${exposed.map((c) => c.name).join(', ')}` : '모두 가린 사진'
+export const exposedLabel = (exposed: Child[], mode?: 'group' | 'individual' | null) =>
+  mode === 'individual'
+    ? `개별 사진 · ${exposed.map((c) => c.name).join(', ')} 가족에게만`
+    : exposed.length ? `보여주는 아이: ${exposed.map((c) => c.name).join(', ')}` : '모두 가린 사진'

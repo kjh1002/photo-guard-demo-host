@@ -82,11 +82,11 @@ def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
     r = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h)
     assert r.status_code == 200 and r.json()["url"].startswith("https://pg.example/#/s/") and r.json()["slot"] == 1
     call = fake_gateway[-1]
-    assert call["modes"] == ["group"] and len(call["children"]) == 30 and call["class_name"] == "무지개반"  # 시드 ROSTER
+    assert call["modes"] == ["group", "individual"] and len(call["children"]) == 30 and call["class_name"] == "무지개반"
     assert {c["consent"] for c in call["children"]} == {"granted", "denied", "unknown"}
     detail = client.get(f"/api/albums/{album_id}").json()
     assert detail["title"] == "무제" and detail["max_photos"] == 5
-    assert detail["photos"] == [{"slot": 1, "photo_id": None, "state": "pending", "exposed": []}]
+    assert detail["photos"] == [{"slot": 1, "photo_id": None, "state": "pending", "mode": None, "exposed": []}]
     assert client.post(f"/api/albums/{album_id}/send", headers=h).status_code == 409
     mine = next(a for a in client.get("/api/albums").json() if a["album_id"] == album_id)
     assert mine["pending_count"] == 1 and mine["photo_count"] == 0 and mine["status"] == "draft"
@@ -103,6 +103,35 @@ def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
                                                         "photoguard_state": "wrong"}).status_code == 404
     assert client.post(f"/api/albums/{album_id}/send", headers=h).status_code == 200
     assert client.put(f"/api/albums/{album_id}", json={"title": "x", "body": ""}, headers=h).status_code == 409
+
+
+def test_album_individual_photo_goes_only_to_that_family(client, fake_gateway):
+    """앨범에서 교사가 '개별 사진'을 고르면: 콜백은 받되, 그 아이의 가족에게만 보이고 다른 가족에게는 사진·장수 모두 없다."""
+    h = login(client, "teacher")
+    album_id = client.post("/api/albums", json={"title": "개별"}, headers=h).json()["album_id"]
+    client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h)
+    call = fake_gateway[-1]
+    haneul = str(_child_id(client, "하늘"))
+    photo = jpeg(b"\x07")
+    assert post_callback(client, payload_for(call, [haneul], "individual", photo), photo).status_code == 200
+    detail = client.get(f"/api/albums/{album_id}").json()
+    assert detail["photos"][0]["mode"] == "individual" and detail["photos"][0]["state"] == "stored"
+    photo_id = detail["photos"][0]["photo_id"]
+    assert client.post(f"/api/albums/{album_id}/send", headers=h).status_code == 200
+    login(client, "parent-haneul")
+    assert [p["photo_id"] for p in client.get(f"/api/albums/{album_id}").json()["photos"]] == [photo_id]
+    assert client.get(f"/api/photos/{photo_id}").status_code == 200
+    login(client, "parent-daeun")  # 다른 가족
+    assert client.get(f"/api/albums/{album_id}").json()["photos"] == []
+    assert next(a for a in client.get("/api/albums").json() if a["album_id"] == album_id)["photo_count"] == 0
+    assert client.get(f"/api/photos/{photo_id}").status_code == 404
+    # 알림장은 개별만: 단체 모드 콜백은 거절
+    h = login(client, "teacher")
+    note_id = client.post("/api/notes", json={"child_id": int(haneul), "title": "", "body": ""}, headers=h).json()["note_id"]
+    client.post("/api/photoguard/start", json={"kind": "note", "target_id": note_id}, headers=h)
+    call = fake_gateway[-1]
+    other = jpeg(b"\x08")
+    assert post_callback(client, payload_for(call, [haneul], "group", other), other).status_code == 400
 
 
 def test_album_callback_end_to_end(client, fake_gateway):
@@ -146,7 +175,8 @@ def test_album_callback_end_to_end(client, fake_gateway):
     row = next(a for a in client.get("/api/albums").json() if a["album_id"] == album_id)
     assert row["photo_count"] == 1 and type(row["photo_count"]) is int and row["sent_at"] and "status" not in row
     detail = client.get(f"/api/albums/{album_id}").json()
-    assert detail["photos"] == [{"photo_id": photo_id, "slot": 1, "exposed": [{"child_id": int(haneul), "name": "하늘"}]}]
+    assert detail["photos"] == [{"photo_id": photo_id, "slot": 1, "mode": "group",
+                                 "exposed": [{"child_id": int(haneul), "name": "하늘"}]}]
     img = client.get(f"/api/photos/{photo_id}")
     assert img.status_code == 200 and img.content == photo
     assert img.headers["content-type"] == "image/jpeg" and img.headers["cache-control"] == "no-store, private"
@@ -174,7 +204,8 @@ def test_callback_rejects_tampering(client, fake_gateway):
     assert post_callback(client, {**payload, "partner_id": "cp_else"}, photo).status_code == 400
     assert post_callback(client, {**payload, "state": "nope"}, photo).status_code == 400  # nonce
     assert post_callback(client, {**payload, "exposed_child_ids": ["9999"]}, photo).status_code == 400
-    assert post_callback(client, {**payload, "mode": "individual"}, photo).status_code == 400
+    assert post_callback(client, {**payload, "mode": "individual", "exposed_child_ids": []}, photo).status_code == 400
+    assert post_callback(client, {**payload, "mode": "solo"}, photo).status_code == 400
     assert client.get(f"/api/albums/{album_id}").json()["photos"][0]["state"] == "pending"
     assert post_callback(client, payload, photo).status_code == 200
     # 저장된 사진 삭제 → 파일·행 제거

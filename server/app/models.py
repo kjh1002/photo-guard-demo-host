@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from sqlalchemy import ForeignKey, UniqueConstraint, create_engine, event
+from sqlalchemy import ForeignKey, UniqueConstraint, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from app.config import get_settings
@@ -112,6 +112,7 @@ class Photo(Base):
     __tablename__ = "photos"
     id: Mapped[str] = mapped_column(primary_key=True)
     exposed_child_ids: Mapped[Str]  # JSON 배열
+    mode: Mapped[str] = mapped_column(default="group")  # group | individual (교사가 게이트웨이 화면에서 고른 사진 종류)
     delivery_id: Mapped[Str]
     received_at: Mapped[str] = mapped_column(default=now)
 
@@ -158,6 +159,10 @@ def init_db() -> None:
     get_settings().database_path.parent.mkdir(parents=True, exist_ok=True)
     get_settings().photo_dir.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(engine)
+    # 이미 있는 DB에 뒤늦게 추가된 열 (create_all은 기존 표를 바꾸지 않는다). 기존 사진은 전부 단체 사진이었다
+    with engine.begin() as conn:
+        if "mode" not in {c["name"] for c in inspect(conn).get_columns("photos")}:
+            conn.execute(text("ALTER TABLE photos ADD COLUMN mode VARCHAR NOT NULL DEFAULT 'group'"))
 
 
 def get_db():

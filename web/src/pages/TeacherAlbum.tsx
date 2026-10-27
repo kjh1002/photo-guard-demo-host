@@ -104,7 +104,7 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
         <p className="hint"><StatusChip status="sent" /> {fmtDate(data.sent_at)}</p>
         {data.body && <p className="body-text">{data.body}</p>}
         <PhotoGrid items={data.photos.filter((p) => p.photo_id).map((p, i) => ({
-          src: `/api/photos/${p.photo_id}`, alt: `앨범 사진 ${i + 1}`, caption: exposedLabel(p.exposed), file: `도담도담-앨범-${i + 1}.jpg`,
+          src: `/api/photos/${p.photo_id}`, alt: `앨범 사진 ${i + 1}`, caption: exposedLabel(p.exposed, p.mode), file: `도담도담-앨범-${i + 1}.jpg`,
         }))} />
       </Page>
     )
@@ -178,10 +178,10 @@ export function Slot({ p, busy, onAdd, onRemove, onRefresh, label, popup }: {
   }
   if (p.state === 'stored' && p.photo_id) {
     return (
-      <div className="slot stored" title={exposedLabel(p.exposed)}>
+      <div className="slot stored" title={exposedLabel(p.exposed, p.mode)}>
         <img src={`/api/photos/${p.photo_id}`} alt={`사진 ${n}`} />
         <button type="button" className="x" onClick={onRemove} disabled={busy} aria-label={`사진 ${n} 삭제`}>×</button>
-        <div className="cap">{exposedLabel(p.exposed)}</div>
+        <div className="cap">{exposedLabel(p.exposed, p.mode)}</div>
       </div>
     )
   }

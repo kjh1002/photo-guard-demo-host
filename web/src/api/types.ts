@@ -42,6 +42,7 @@ export interface AlbumPhoto {
   slot: number
   photo_id: string | null
   state?: SlotState // 교사 응답에만 (앨범: pending|stored, 알림장 칸: empty 포함)
+  mode?: 'group' | 'individual' | null // 교사가 게이트웨이 화면에서 고른 종류. 개별은 그 아이의 가족에게만 보인다
   exposed: Child[]
 }
 export interface Album {

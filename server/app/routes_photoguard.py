@@ -58,10 +58,12 @@ def start(body: StartIn, user: User = Depends(require_teacher), db: Session = De
             raise conflict(
                 f"사진은 {ALBUM_MAX_PHOTOS}장까지 넣을 수 있어요. 처리 중인 사진은 비우거나 끝나길 기다려 주세요.")
         children = list(db.scalars(select(Child).where(Child.class_name == user.class_name).order_by(Child.id)))
-        modes, slot = ["group"], next_album_slot(db, album.id)
+        # 단체/개별은 교사가 게이트웨이 화면에서 고른다
+        modes, slot = ["group", "individual"], next_album_slot(db, album.id)
     else:
         note = draft_note(db, user, body.target_id)
-        children = [db.get(Child, note.child_id)]  # 개별: 대상 원아만 전달 → 다른 아이 선택 자체가 불가능
+        # 알림장은 한 아이에게 가므로 개별만. 대상 원아만 전달 → 다른 아이 선택 불가
+        children = [db.get(Child, note.child_id)]
         modes, slot = ["individual"], None
     created = gateway.create_session(
         user.class_name, modes, nonce,
@@ -95,20 +97,21 @@ async def callback(request: Request, db: Session = Depends(get_db)):
     if gs.status != "created":  # 교사가 칸을 비웠거나 다시 시작한 세션 → 거절(게이트웨이가 failed로 기록)
         raise conflict("더 이상 받지 않는 세션이에요.")
     target = _target(db, gs)
-    if target is None or data["mode"] != ("group" if gs.kind == "album" else "individual"):
+    allowed_modes = ("group", "individual") if gs.kind == "album" else ("individual",)
+    if target is None or data["mode"] not in allowed_modes:
         raise AppError(400, "BAD_REQUEST", "요청을 처리할 수 없어요.")
     allowed = _allowed_child_ids(db, gs)
     try:
         exposed = sorted({int(x) for x in data["exposed_child_ids"]})
     except (TypeError, ValueError):
         raise AppError(400, "BAD_REQUEST", "요청을 처리할 수 없어요.") from None
-    if not set(exposed) <= allowed:
+    if not set(exposed) <= allowed or (data["mode"] == "individual" and len(exposed) != 1):  # 개별 = 정확히 한 아이
         raise AppError(400, "BAD_REQUEST", "요청을 처리할 수 없어요.")
 
     # 유일성 확보 + 사진 파일 + 슬롯 연결을 한 트랜잭션으로 (get_db가 정상 종료 시 커밋). 파일은 임시 쓰기 → rename
     photo_id = uuid.uuid4().hex
     db.add(Delivery(partner_id=partner_id, delivery_id=delivery_id, content_sha256=digest))
-    db.add(Photo(id=photo_id, exposed_child_ids=json.dumps(exposed), delivery_id=delivery_id))
+    db.add(Photo(id=photo_id, exposed_child_ids=json.dumps(exposed), mode=data["mode"], delivery_id=delivery_id))
     db.flush()
     target.photo_id = photo_id
     if gs.kind == "album":
