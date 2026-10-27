@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api/client'
 import type { ReturnInfo } from './api/types'
 import { errMsg } from './lib'
+import logoFont from './assets/fonts/HakgyoansimSiganpyoR-logo.woff2'
 
 export const RETURN_CHANNEL = 'photoguard-return'
 const W = 1100, H = 820
@@ -11,36 +12,37 @@ export const isReturnMsg = (d: unknown): d is ReturnInfo =>
   typeof d === 'object' && d !== null && ((d as ReturnInfo).kind === 'album' || (d as ReturnInfo).kind === 'note')
   && 'target_id' in d && 'result' in d
 
-const SVG_NS = 'http://www.w3.org/2000/svg'
-const OWL = {
-  box: '97 125 456 456',
-  slit: 'M315 290C315 287.3 316.1 284.8 317.9 282.9C319.8 281.1 322.3 280 325 280C327.7 280 330.2 281.1 332.1 282.9C333.9 284.8 335 287.3 335 290C339.7 330.3 337.7 370.7 329 411C329 412.1 328.6 413.1 327.8 413.8C327.1 414.6 326.1 415 325 415C323.9 415 322.9 414.6 322.2 413.8C321.4 413.1 321 412.1 321 411C325.7 370.7 323.7 330.3 315 290Z',
-  beak: 'M325 269C336.3 269 354.3 283.1 377 291.2C394 297.3 411 299.3 418.6 305.3C426.1 311.4 428 319.5 428 331.6C428 402.2 397.8 452.7 337.3 483C329.7 487 320.3 487 312.7 483C252.2 452.7 222 402.2 222 331.6C222 319.5 223.9 311.4 231.5 305.3C239 299.3 256 297.3 273 291.2C295.7 283.1 313.7 269 325 269Z',
-  eyes: ['M201 268.5C201 295.8 183.1 318 161 318C138.9 318 121 295.8 121 268.5C121 241.2 138.9 219 161 219C183.1 219 201 241.2 201 268.5Z', 'M529 268.5C529 295.8 511.1 318 489 318C466.9 318 449 295.8 449 268.5C449 241.2 466.9 219 489 219C511.1 219 529 241.2 529 268.5Z'],
-}
+const LOGO = ['도', '담', '도', '담']
+const LETTER_FRAMES: Keyframe[] = [
+  { opacity: 0, transform: 'translateY(6px)', offset: 0 },
+  { opacity: 1, transform: 'none', offset: 0.15 },
+  { opacity: 1, transform: 'none', offset: 0.6 },
+  { opacity: 0, transform: 'none', offset: 0.7 },
+  { opacity: 0, transform: 'none', offset: 1 },
+]
+const FONT = 'Pretendard,-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif'
 
-/* 게이트웨이가 뜰 때까지 팝업에 같은 스플래시(인디고 바탕·올빼미·워드마크)를 DOM으로 그린다 (document.write 금지) */
-export function paintSplash(win: Window) {
+export function paintLoading(win: Window) {
   const d = win.document
-  d.title = '우리반 사진지킴이'
+  d.title = '도담도담'
   d.body.textContent = ''
-  d.body.style.cssText = 'margin:0;min-height:100vh;display:grid;place-items:center;background:#5c59f3;color:#fff;font-family:Pretendard,-apple-system,BlinkMacSystemFont,system-ui,sans-serif'
-  const el = (tag: string) => d.createElementNS(SVG_NS, tag)
-  const svg = el('svg'); svg.setAttribute('viewBox', OWL.box); svg.setAttribute('aria-hidden', 'true'); svg.style.cssText = 'width:72px;height:72px'
-  const mask = el('mask'); mask.id = 'cut'
-  const full = el('rect'); for (const [k, v] of Object.entries({ x: '97', y: '125', width: '456', height: '456', fill: '#fff' })) full.setAttribute(k, v)
-  const slit = el('path'); slit.setAttribute('d', OWL.slit)
-  mask.append(full, slit)
-  const g = el('g'); g.setAttribute('fill', '#fff'); g.setAttribute('mask', 'url(#cut)')
-  for (const dd of [OWL.beak, ...OWL.eyes]) { const path = el('path'); path.setAttribute('d', dd); g.append(path) }
-  svg.append(mask, g)
-  const word = d.createElement('img'); word.src = new URL('/wordmark.svg', location.origin).href; word.alt = '우리반 사진 지킴이'
-  word.style.cssText = 'height:22px;display:block;filter:brightness(0) invert(1)'
-  const box = d.createElement('div'); box.style.cssText = 'display:grid;justify-items:center;gap:18px'
-  box.append(svg, word)
-  const team = d.createElement('p'); team.textContent = '퍼플팀'
-  team.style.cssText = 'position:absolute;left:0;right:0;bottom:28px;margin:0;text-align:center;font-size:13px;font-weight:500;letter-spacing:.02em;color:#d4d7e2'
-  d.body.append(box, team)
+  d.body.style.cssText = `margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;color:#191f28;font-family:${FONT}`
+  const still = win.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const logo = d.createElement('p'); logo.setAttribute('role', 'img'); logo.setAttribute('aria-label', '도담도담')
+  logo.style.cssText = `margin:0;display:flex;font-family:"Hakgyoansim Siganpyo R",${FONT};font-size:36px;line-height:1;color:#3182f6`
+  LOGO.forEach((ch, i) => {
+    const s = d.createElement('span'); s.textContent = ch; s.style.cssText = 'display:inline-block'
+    logo.append(s)
+    if (!still) s.animate(LETTER_FRAMES, { duration: 2000, delay: i * 150, iterations: Infinity, easing: 'ease-out', fill: 'backwards' })
+  })
+  const msg = d.createElement('p'); msg.textContent = '우리반 사진 지킴이를 여는 중…'
+  msg.style.cssText = 'margin:0;font-size:14px;color:#8b95a1'
+  const box = d.createElement('div'); box.style.cssText = 'display:grid;justify-items:center;gap:16px'
+  box.append(logo, msg)
+  d.body.append(box)
+  const face = new (win as Window & typeof globalThis).FontFace('Hakgyoansim Siganpyo R', `url(${new URL(logoFont, location.origin).href})`)
+  d.fonts.add(face)
+  void face.load().catch(() => undefined)
 }
 
 /* 클릭 핸들러 안에서 동기로 호출해야 팝업 차단에 걸리지 않는다. 차단되면 null. */
@@ -49,7 +51,7 @@ export function openPopup(): Window | null {
   const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - H) / 2))
   const win = window.open('', 'photoguard', `popup,width=${W},height=${H},left=${left},top=${top}`)
   if (!win) return null
-  try { paintSplash(win) } catch { /* 접근 불가면 빈 창 그대로 */ }
+  try { paintLoading(win) } catch { /* 접근 불가면 빈 창 그대로 */ }
   return win
 }
 
