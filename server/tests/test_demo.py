@@ -82,7 +82,7 @@ def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
     r = client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h)
     assert r.status_code == 200 and r.json()["url"].startswith("https://pg.example/#/s/") and r.json()["slot"] == 1
     call = fake_gateway[-1]
-    assert call["modes"] == ["group"] and len(call["children"]) == 5 and call["class_name"] == "무지개반"
+    assert call["modes"] == ["group"] and len(call["children"]) == 30 and call["class_name"] == "무지개반"  # 시드 ROSTER
     assert {c["consent"] for c in call["children"]} == {"granted", "denied", "unknown"}
     detail = client.get(f"/api/albums/{album_id}").json()
     assert detail["title"] == "무제" and detail["max_photos"] == 5
