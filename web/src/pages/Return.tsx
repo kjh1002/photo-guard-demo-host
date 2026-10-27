@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { ReturnInfo } from '../api/types'
 import { ErrorNote, Loading, Page } from '../ui'
 import { errMsg } from '../lib'
@@ -16,6 +16,8 @@ export function ReturnPage() {
   const [busy, setBusy] = useState(false)
   const [stuck, setStuck] = useState(false) // 팝업인데 스크립트로 닫히지 않음 → 안내
 
+  // 로그인이 풀려 401이면 쿼리를 남겨 둔다. 다시 로그인하면 이 화면이 새로 열리며 같은 값으로 확인한다
+  const clean = () => { if (location.search || location.pathname !== '/') history.replaceState(null, '', '/#/photoguard/return') }
   const check = async () => {
     const p = params.current
     setBusy(true); setErr(null)
@@ -25,11 +27,14 @@ export function ReturnPage() {
         photoguard_result: p.get('photoguard_result') ?? '',
         photoguard_state: p.get('photoguard_state') ?? '',
       }))
-    } catch (e) { setErr(errMsg(e)) } finally { setBusy(false) }
+      clean()
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) clean()
+      setErr(errMsg(e))
+    } finally { setBusy(false) }
   }
   useEffect(() => {
     check()
-    if (location.search || location.pathname !== '/') history.replaceState(null, '', '/#/photoguard/return')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {

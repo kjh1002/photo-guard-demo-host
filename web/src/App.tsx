@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api/client'
+import { api, ApiError, setUnauthorizedHandler } from './api/client'
 import type { FaceShare, Me } from './api/types'
 import { ErrorNote, Loading } from './ui'
 import { errMsg, go, useLoad, useRoute } from './lib'
@@ -20,17 +20,25 @@ export default function App() {
   const route = useRoute()
   // undefined=확인 중, null=비로그인
   const [me, setMe] = useState<Me | null | undefined>()
-  const refreshMe = useCallback(() => api.me().then(setMe, (e: unknown) => {
+  // 로그인 상태에서 401을 받아 로그인 화면으로 보내진 경우
+  const [expired, setExpired] = useState(false)
+  const authed = useRef(false)
+  const refreshMe = useCallback(() => api.me().then((m) => { setMe(m); setExpired(false) }, (e: unknown) => {
     // 401=비로그인. 그 외(서버 다운 등)도 로그인 화면으로 보낸다
     if (!(e instanceof ApiError) || e.status === 401) setMe(null)
     else throw e
   }), [])
   useEffect(() => { void refreshMe() }, [refreshMe])
+  useEffect(() => { authed.current = !!me }, [me])
+  useEffect(() => {
+    setUnauthorizedHandler(() => { if (authed.current) setExpired(true); setMe(null) })
+    return () => setUnauthorizedHandler(null)
+  }, [])
 
   if (me === undefined) return <Loading />
   if (!me) {
     if (route === '/signup') return <Signup onDone={refreshMe} />
-    return <Login onDone={refreshMe} />
+    return <Login onDone={refreshMe} notice={expired ? '로그인이 풀렸어요. 다시 로그인하면 보던 화면으로 돌아가요.' : undefined} />
   }
   if (me.role === 'parent' && me.consent_pending) return <ConsentModal onDone={refreshMe} />
 

@@ -4,7 +4,7 @@ import type { FaceShare } from '../api/types'
 import { ErrorNote } from '../ui'
 import { errMsg, go, useLoad } from '../lib'
 
-export function Login({ onDone }: { onDone: () => Promise<void> }) {
+export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?: string }) {
   const [id, setId] = useState('')
   const [pw, setPw] = useState('')
   const [err, setErr] = useState<string | null>(null)
@@ -18,6 +18,7 @@ export function Login({ onDone }: { onDone: () => Promise<void> }) {
       <form className="card" onSubmit={submit}>
         <h2 className="logo">도담도담</h2>
         <p className="hint">우리반 사진지킴이 제휴 시연용 알림장이에요.</p>
+        {notice && <p className="note warn" role="status">{notice}</p>}
         <label>아이디<input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required /></label>
         <label>비밀번호<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required /></label>
         {err && <ErrorNote msg={err} />}

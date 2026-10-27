@@ -14,6 +14,9 @@ export class ApiError extends Error {
 // CSRF 토큰은 메모리에만 둔다(/api/me 응답에서 갱신)
 let csrf = ''
 
+let onUnauthorized: (() => void) | null = null
+export const setUnauthorizedHandler = (fn: (() => void) | null) => { onUnauthorized = fn }
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -29,6 +32,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   try { data = text ? JSON.parse(text) : null } catch { /* 본문이 JSON이 아님 */ }
   if (!res.ok) {
     const e = (data ?? {}) as { code?: string; message?: string }
+    if (res.status === 401 && path !== '/api/auth/login') onUnauthorized?.()
     throw new ApiError(res.status, e.code ?? 'error', e.message ?? `요청에 실패했어요 (${res.status})`)
   }
   return data as T
