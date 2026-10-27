@@ -2,3 +2,4 @@
 pytest==9.1.1
 bandit==1.9.4
 ruff==0.17.0
+httpx2==2.16.0  # starlette TestClient 전용 (BSD-3). 앱 코드는 urllib만 쓴다
