@@ -1,11 +1,13 @@
-"""시연 데이터 (API.md §시드). 여러 번 실행해도 같은 결과. 비밀번호는 SEED_PASSWORD 환경변수."""
+"""시연 데이터 (API.md §시드). 여러 번 실행해도 같은 결과.
+비밀번호는 SEED_PASSWORD 환경변수 — 실행할 때마다 시드 계정 전부에 다시 적용한다 (값을 바꾸고 다시 돌리면 전부 바뀐다).
+시연용 계정이라 가입 정책(≥10자)보다 짧아도 된다."""
 
 import os
 import sys
 
 from sqlalchemy import select
 
-from app.auth import hash_password
+from app.auth import hash_password, verify_password
 from app.models import Child, Consent, Guardian, SessionLocal, User, init_db
 
 CLASS = "무지개반"
@@ -27,8 +29,8 @@ ROSTER = [
 _SPLIT = {"granted": 12, "denied": 13, None: 5}  # 표가 바뀌면 여기도 맞춰야 시드가 돈다
 
 def seed(password: str) -> None:
-    if len(password) < 10:
-        raise SystemExit("SEED_PASSWORD는 10자 이상이어야 해요.")
+    if len(password) < 4:
+        raise SystemExit("SEED_PASSWORD는 4자 이상이어야 해요.")
     if len({n for n, _, _ in ROSTER}) != 30 or {v: sum(1 for _, _, c in ROSTER if c == v) for v in _SPLIT} != _SPLIT:
         raise SystemExit("ROSTER가 30명·동의 12·거부 13·모름 5와 맞지 않아요.")
     init_db()
@@ -46,6 +48,8 @@ def seed(password: str) -> None:
                             class_name=CLASS)
                 db.add(user)
                 db.flush()
+            elif not verify_password(user.password_hash, password):
+                user.password_hash = hash_password(password)  # SEED_PASSWORD가 바뀌면 기존 시드 계정도 따라간다
             if child_name is None:
                 continue
             child = db.scalar(select(Child).where(Child.name == child_name, Child.class_name == CLASS))

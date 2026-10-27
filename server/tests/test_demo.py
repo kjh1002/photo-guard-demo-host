@@ -365,3 +365,17 @@ def test_profile_update(client):
     assert client.put("/api/me", json={"name": "담임 선생님"}, headers=ht).status_code == 200
     assert client.get("/api/me").json()["name"] == "담임 선생님"
     assert client.put("/api/me", json={"name": name}, headers=ht).status_code == 200
+
+
+def test_reseed_with_new_password_resets_every_seed_account(client):
+    """SEED_PASSWORD를 바꿔 다시 시드하면 교사·학부모 계정 전부가 새 비밀번호로 바뀐다 (시연용 짧은 값 허용)."""
+    from app import seed as seed_module
+    from tests.conftest import ORIGIN, PASSWORD
+
+    seed_module.seed("1313")
+    try:
+        for who in ("teacher", "parent-haneul", "parent-roha"):
+            assert client.post("/api/auth/login", json={"login_id": who, "password": "1313"}, headers=ORIGIN).status_code == 200
+    finally:
+        seed_module.seed(PASSWORD)
+    assert client.post("/api/auth/login", json={"login_id": "teacher", "password": "1313"}, headers=ORIGIN).status_code != 200

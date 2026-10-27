@@ -47,6 +47,6 @@
 타임스탬프 ±300초 → 서명(`v1=HMAC-SHA256(webhook_secret, ts + "." + payload_bytes)`) → `partner_id` → 헤더 `PhotoGuard-Delivery-Id == payload.delivery_id == payload.session_id` → 사진 sha256·길이 → `deliveries(partner_id, delivery_id)` UNIQUE + 내용 해시 비교(다른 내용 409) → 사진 파일 저장 + 슬롯 연결 **한 트랜잭션** → ACK.
 
 ## 시드 (`python -m app.seed` (server/ 디렉터리에서))
-반 "무지개반", 교사 `teacher`(비밀번호 환경변수 `SEED_PASSWORD`, 학부모도 같은 비밀번호), 원아 30명 = 동의 12 · 거부 13 · 모름 5 (`seed.py`의 `ROSTER`).
+반 "무지개반", 교사 `teacher`(비밀번호 환경변수 `SEED_PASSWORD`(4자 이상), 학부모도 같은 비밀번호; 값을 바꾸고 시드를 다시 돌리면 모든 시드 계정에 적용), 원아 30명 = 동의 12 · 거부 13 · 모름 5 (`seed.py`의 `ROSTER`).
 학부모 login_id는 `parent-<원아 로마자>` (예: `parent-haneul`(동의), `parent-daeun`(거부)). 모름 5 = 학부모 미가입 3(지우·민준·시은) + 가입했지만 미선택 2(`parent-seojun`·`parent-roha`, **로그인 시 모달**).
 여러 번 실행해도 같은 결과이며 기존 행은 건드리지 않으므로, 이미 돌린 DB에 다시 실행하면 25명이 추가된다.
