@@ -89,7 +89,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .chip.mute { background: var(--surface-2); color: var(--ink-2); }
 .hint { font-size: 15px; font-weight: 400; color: var(--muted); }
 .note { border-radius: 12px; padding: 14px 18px; font-size: 15px; background: var(--accent-soft); color: var(--accent-deep); border: 0; }
-.note.warn { background: var(--warn-soft); color: var(--warn); }
 .note.ok { background: var(--ok-soft); color: var(--ok); }
 .note.bad { background: var(--bad-soft); color: var(--bad); }
 

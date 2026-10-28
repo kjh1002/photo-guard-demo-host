@@ -20,25 +20,21 @@ export default function App() {
   const route = useRoute()
   // undefined=확인 중, null=비로그인
   const [me, setMe] = useState<Me | null | undefined>()
-  // 로그인 상태에서 401을 받아 로그인 화면으로 보내진 경우
-  const [expired, setExpired] = useState(false)
-  const authed = useRef(false)
-  const refreshMe = useCallback(() => api.me().then((m) => { setMe(m); setExpired(false) }, (e: unknown) => {
+  const refreshMe = useCallback(() => api.me().then((m) => setMe(m), (e: unknown) => {
     // 401=비로그인. 그 외(서버 다운 등)도 로그인 화면으로 보낸다
     if (!(e instanceof ApiError) || e.status === 401) setMe(null)
     else throw e
   }), [])
   useEffect(() => { void refreshMe() }, [refreshMe])
-  useEffect(() => { authed.current = !!me }, [me])
   useEffect(() => {
-    setUnauthorizedHandler(() => { if (authed.current) setExpired(true); setMe(null) })
+    setUnauthorizedHandler(() => setMe(null))
     return () => setUnauthorizedHandler(null)
   }, [])
 
   if (me === undefined) return <Loading />
   if (!me) {
     if (route === '/signup') return <Signup onDone={refreshMe} />
-    return <Login onDone={refreshMe} notice={expired ? '로그인이 풀렸어요. 다시 로그인하면 보던 화면으로 돌아가요.' : undefined} />
+    return <Login onDone={refreshMe} />
   }
   if (me.role === 'parent' && me.consent_pending) return <ConsentModal onDone={refreshMe} />
 
