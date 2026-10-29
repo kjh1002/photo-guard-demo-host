@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { AlbumPhoto, AlbumRow } from '../api/types'
 import { ErrorNote, Loading, Page, StatusChip, Tabs, type ListTab } from '../ui'
 import { errMsg, exposedLabel, fmtDate, go, titleOr, useLoad } from '../lib'
@@ -96,7 +96,11 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
       return { target_id: id }
     }))
   }
-  const removePhoto = (slot: number) => run(async () => { await api.deleteAlbumPhoto(id, slot); reload() })
+  // 화면 목록이 서버보다 오래됐을 수 있다(다른 탭·늦은 콜백 정리). 이미 없는 칸이면 오류 대신 목록만 맞춘다
+  const removePhoto = (slot: number) => run(async () => {
+    try { await api.deleteAlbumPhoto(id, slot) } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
+    reload()
+  })
 
   if (!draft) {
     return (
