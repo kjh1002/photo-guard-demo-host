@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import type { AlbumPhoto, AlbumRow } from '../api/types'
 import { ErrorNote, Loading, Page, StatusChip, Tabs, type ListTab } from '../ui'
 import { errMsg, exposedLabel, fmtDate, go, titleOr, useLoad } from '../lib'
@@ -96,10 +96,7 @@ export function TeacherAlbumCompose({ id }: { id: string }) {
       return { target_id: id }
     }))
   }
-  const removePhoto = (slot: number) => run(async () => {
-    try { await api.deleteAlbumPhoto(id, slot) } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
-    reload()
-  })
+  const removePhoto = (slot: number) => run(async () => { await api.deleteAlbumPhoto(id, slot); reload() })
 
   if (!draft) {
     return (
