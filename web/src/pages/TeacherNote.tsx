@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { Note, NoteRow } from '../api/types'
-import { ConsentChip, ErrorNote, Loading, Page, StatusChip, Tabs, type ListTab } from '../ui'
+import { ErrorNote, Loading, Page, StatusChip, Tabs, type ListTab } from '../ui'
 import { errMsg, fmtDate, go, titleOr, useLoad } from '../lib'
 import { openPopup, usePhotoguardPopup } from '../photoguard'
 import { Slot } from './TeacherAlbum'
@@ -109,7 +109,6 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
             {children?.map((c) => <option key={c.child_id} value={c.child_id}>{c.name}</option>)}
           </select>
         </label>
-        {child && <p className="hint">얼굴 공개 동의: <ConsentChip v={child.face_share} /> <span>(참고용 — 사진 처리는 사진지킴이가 동의 기준으로 해요)</span></p>}
         <label>제목<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="제목을 입력하세요 (비우면 '무제')" maxLength={100} /></label>
         <label>내용
           <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, BODY_MAX))} placeholder="아이의 하루를 적어 주세요" />
