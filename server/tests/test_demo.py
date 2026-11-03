@@ -85,7 +85,7 @@ def test_pending_slot_blocks_send_and_return_resets(client, fake_gateway):
     assert call["modes"] == ["group", "individual"] and len(call["children"]) == 30 and call["class_name"] == "무지개반"
     assert {c["consent"] for c in call["children"]} == {"granted", "denied", "unknown"}
     detail = client.get(f"/api/albums/{album_id}").json()
-    assert detail["title"] == "무제" and detail["max_photos"] == 5
+    assert detail["title"] == "" and detail["max_photos"] == 5
     assert detail["photos"] == [{"slot": 1, "photo_id": None, "state": "pending", "mode": None, "exposed": []}]
     assert client.post(f"/api/albums/{album_id}/send", headers=h).status_code == 409
     mine = next(a for a in client.get("/api/albums").json() if a["album_id"] == album_id)
@@ -379,3 +379,18 @@ def test_reseed_with_new_password_resets_every_seed_account(client):
     finally:
         seed_module.seed(PASSWORD)
     assert client.post("/api/auth/login", json={"login_id": "teacher", "password": "1313"}, headers=ORIGIN).status_code != 200
+
+
+def test_note_child_change_only_without_photo_and_empty_title_kept(client, fake_gateway):
+    h = login(client, "teacher")
+    seojun, haneul = _child_id(client, "서준"), _child_id(client, "하늘")
+    note_id = client.post("/api/notes", json={"child_id": seojun}, headers=h).json()["note_id"]
+    assert client.get(f"/api/notes/{note_id}").json()["title"] == ""
+    r = client.put(f"/api/notes/{note_id}", json={"title": "", "body": "", "child_id": haneul}, headers=h)
+    assert r.status_code == 200 and client.get(f"/api/notes/{note_id}").json()["child"]["child_id"] == haneul
+    assert client.put(f"/api/notes/{note_id}", json={"title": "", "body": "", "child_id": 9999}, headers=h).status_code == 404
+    client.post("/api/photoguard/start", json={"kind": "note", "target_id": note_id}, headers=h)
+    assert [c["id"] for c in fake_gateway[-1]["children"]] == [str(haneul)]
+    r = client.put(f"/api/notes/{note_id}", json={"title": "", "body": "", "child_id": seojun}, headers=h)
+    assert r.status_code == 409 and client.get(f"/api/notes/{note_id}").json()["child"]["child_id"] == haneul
+    assert client.put(f"/api/notes/{note_id}", json={"title": "제목", "body": ""}, headers=h).status_code == 200

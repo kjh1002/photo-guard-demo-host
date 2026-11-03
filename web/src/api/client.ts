@@ -74,7 +74,7 @@ export const api = {
   notes: () => get<NoteRow[]>('/api/notes'),
   note: (id: string) => get<Note>(`/api/notes/${id}`),
   createNote: (b: { child_id: string; title?: string; body?: string }) => post<{ note_id: string }>('/api/notes', b),
-  updateNote: (id: string, b: { title: string; body: string }) => put<unknown>(`/api/notes/${id}`, b),
+  updateNote: (id: string, b: { title: string; body: string; child_id?: string }) => put<unknown>(`/api/notes/${id}`, b),
   deleteNotePhoto: (id: string) => del<unknown>(`/api/notes/${id}/photo`),
   sendNote: (id: string) => post<{ ok: boolean }>(`/api/notes/${id}/send`),
 

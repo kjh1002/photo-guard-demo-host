@@ -16,9 +16,6 @@ from app.routes_auth import Strict
 
 router = APIRouter()
 ALBUM_MAX_PHOTOS = 5
-DEFAULT_TITLE = "무제"
-
-
 class AlbumIn(Strict):
     title: str | None = Field(None, max_length=100)
     body: str | None = Field(None, max_length=5000)
@@ -31,6 +28,10 @@ class AlbumUpdate(Strict):
 
 class NoteIn(AlbumIn):
     child_id: int
+
+
+class NoteUpdate(AlbumUpdate):
+    child_id: int | None = None
 
 
 def photo_path(photo_id: str) -> Path:
@@ -92,7 +93,7 @@ def draft_album(db: Session, user: User, album_id: int) -> Album:
 
 @router.post("/albums", status_code=201)
 def create_album(body: AlbumIn, user: User = Depends(require_teacher), db: Session = Depends(get_db)):
-    album = Album(class_name=user.class_name, title=body.title or DEFAULT_TITLE, body=body.body or "",
+    album = Album(class_name=user.class_name, title=body.title or "", body=body.body or "",
                   created_by=user.id)
     db.add(album)
     db.flush()
@@ -144,7 +145,7 @@ def get_album(album_id: int, user: User = Depends(require_decided), db: Session 
 def update_album(album_id: int, body: AlbumUpdate, user: User = Depends(require_teacher),
                  db: Session = Depends(get_db)):
     album = draft_album(db, user, album_id)
-    album.title, album.body = body.title or DEFAULT_TITLE, body.body
+    album.title, album.body = body.title, body.body
     return {"ok": True}
 
 
@@ -209,7 +210,7 @@ def create_note(body: NoteIn, user: User = Depends(require_teacher), db: Session
     child = db.get(Child, body.child_id)
     if child is None or child.class_name != user.class_name:
         raise not_found()
-    note = Note(child_id=child.id, title=body.title or DEFAULT_TITLE, body=body.body or "", created_by=user.id)
+    note = Note(child_id=child.id, title=body.title or "", body=body.body or "", created_by=user.id)
     db.add(note)
     db.flush()
     return {"note_id": note.id}
@@ -230,10 +231,17 @@ def get_note(note_id: int, user: User = Depends(require_decided), db: Session = 
 
 
 @router.put("/notes/{note_id}")
-def update_note(note_id: int, body: AlbumUpdate, user: User = Depends(require_teacher),
+def update_note(note_id: int, body: NoteUpdate, user: User = Depends(require_teacher),
                 db: Session = Depends(get_db)):
     note = draft_note(db, user, note_id)
-    note.title, note.body = body.title or DEFAULT_TITLE, body.body
+    if body.child_id is not None and body.child_id != note.child_id:
+        if note.photo_state != "empty":
+            raise conflict("사진을 지우면 원아를 바꿀 수 있어요.")
+        child = db.get(Child, body.child_id)
+        if child is None or child.class_name != user.class_name:
+            raise not_found()
+        note.child_id = child.id
+    note.title, note.body = body.title, body.body
     return {"ok": True}
 
 

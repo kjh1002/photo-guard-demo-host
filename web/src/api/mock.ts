@@ -248,6 +248,10 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
     if (method === 'PUT') {
       if (!teacher) return err(403, 'forbidden', '교사만 할 수 있어요.')
       if (n.status !== 'draft') return err(409, 'already_sent', '이미 보낸 알림장은 수정할 수 없어요.')
+      if (b.child_id && b.child_id !== n.child_id) {
+        if (n.photo.state !== 'empty') return err(409, 'conflict', '사진을 지우면 원아를 바꿀 수 있어요.')
+        n.child_id = b.child_id
+      }
       n.title = b.title ?? ''; n.body = b.body ?? ''
       return json({ ok: true })
     }

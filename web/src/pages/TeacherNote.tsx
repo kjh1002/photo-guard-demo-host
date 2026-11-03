@@ -64,6 +64,8 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
   const draft = !data || data.status === 'draft'
   const pending = data?.photo_state === 'pending'
   const child = children?.find((c) => c.child_id === childId)
+  // 사진이 들어온 뒤에는 그 아이 기준으로 가려진 사진이라 원아를 바꿀 수 없다
+  const childLocked = (data?.photo_state ?? 'empty') !== 'empty' || !!pg.open
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setErr(null); setMsg(null)
@@ -71,7 +73,7 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
   }
   // 저장하고 note_id를 돌려준다(없으면 생성 후 주소만 교체)
   const persist = async () => {
-    if (nid) { await api.updateNote(nid, { title, body }); return nid }
+    if (nid) { await api.updateNote(nid, { title, body, child_id: childId }); return nid }
     if (!childId) throw new Error('원아를 선택해 주세요.')
     const r = await api.createNote({ child_id: childId, title, body })
     setNid(r.note_id)
@@ -104,11 +106,12 @@ export function TeacherNoteCompose({ id }: { id: string | null }) {
     <Page title="알림장 작성" right={<a className="btn sm" href="#/t/notes">목록</a>}>
       <div className="compose">
         <label>원아
-          <select value={childId} onChange={(e) => setChildId(e.target.value)} disabled={!!nid} required>
+          <select value={childId} onChange={(e) => setChildId(e.target.value)} disabled={childLocked} required>
             <option value="">원아를 선택하세요</option>
             {children?.map((c) => <option key={c.child_id} value={c.child_id}>{c.name}</option>)}
           </select>
         </label>
+        {childLocked && !pg.open && <p className="hint">사진을 지우면 원아를 바꿀 수 있어요.</p>}
         <label>제목<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="제목을 입력하세요 (비우면 '무제')" maxLength={100} /></label>
         <label>내용
           <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, BODY_MAX))} placeholder="아이의 하루를 적어 주세요" />
