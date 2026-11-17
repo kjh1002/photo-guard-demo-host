@@ -314,5 +314,10 @@ export function handle(method: string, url: string, body: unknown, cookie: strin
     if (['failed', 'cancelled', 'expired'].includes(result) && slot?.state === 'pending') clearSlot(s)
     return json({ kind: s.kind, target_id: s.target_id, slot: s.slot, result, stored: findSlot(s)?.state === 'stored' })
   }
+  if (path === '/api/photoguard/trace' && method === 'POST') { // 목은 사진을 읽지 않고 보낸 앨범 첫 사진으로 답한다
+    if (!teacher) return err(403, 'forbidden', '교사만 할 수 있어요.')
+    return json({ found: true, kind: 'album', target_id: 'a1', slot: 1, title: albums[0].title, mode: 'group',
+      exposed_count: 2, completed_at: albums[0].sent_at, confidence: 0.97 })
+  }
   return err(404, 'not_found', '없는 주소예요.')
 }

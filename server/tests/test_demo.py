@@ -391,3 +391,34 @@ def test_note_child_change_only_without_photo_and_empty_title_kept(client, fake_
     r = client.put(f"/api/notes/{note_id}", json={"title": "", "body": "", "child_id": seojun}, headers=h)
     assert r.status_code == 409 and client.get(f"/api/notes/{note_id}").json()["child"]["child_id"] == haneul
     assert client.put(f"/api/notes/{note_id}", json={"title": "제목", "body": ""}, headers=h).status_code == 200
+
+
+def test_trace_maps_session_to_my_album(client, fake_gateway, monkeypatch):
+    h = login(client, "teacher")
+    album_id = client.post("/api/albums", json={"title": "소풍"}, headers=h).json()["album_id"]
+    client.post("/api/photoguard/start", json={"kind": "album", "target_id": album_id}, headers=h)
+    sid = fake_gateway[-1]["session_id"]
+    answer = {"found": True, "session_id": sid, "state": "delivered", "mode": "group", "exposed_count": 2,
+              "completed_at": "2026-11-17T01:00:00+00:00", "confidence": 0.97}
+    seen = []
+    monkeypatch.setattr(gateway, "trace", lambda photo, mime: seen.append(mime) or answer)
+    r = client.post("/api/photoguard/trace", content=jpeg(b"\x09"), headers={**h, "Content-Type": "image/jpeg"})
+    assert r.status_code == 200 and seen == ["image/jpeg"]
+    assert r.json() == {"found": True, "kind": "album", "target_id": album_id, "slot": 1, "title": "소풍",
+                        "mode": "group", "exposed_count": 2, "completed_at": answer["completed_at"], "confidence": 0.97}
+    assert client.post("/api/photoguard/trace", content=b"not an image", headers=h).status_code == 400
+    # 다른 반 교사에게는 찾지 못한 것으로
+    ho = login(client, "teacher-other")
+    assert client.post("/api/photoguard/trace", content=jpeg(), headers=ho).json() == {"found": False}
+    # 학부모는 쓸 수 없다
+    hp = login(client, "parent-haneul")
+    assert client.post("/api/photoguard/trace", content=jpeg(), headers=hp).status_code == 403
+    monkeypatch.setattr(gateway, "trace", lambda photo, mime: {"found": False})
+    h = login(client, "teacher")
+    assert client.post("/api/photoguard/trace", content=jpeg(), headers=h).json() == {"found": False}
+
+
+def test_trace_body_limit(client):
+    h = login(client, "teacher")
+    big = b"\xff\xd8\xff" + b"\x00" * (10 * 1024 * 1024)
+    assert client.post("/api/photoguard/trace", content=big, headers=h).status_code == 413

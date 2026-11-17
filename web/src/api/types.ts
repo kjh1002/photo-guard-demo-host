@@ -93,3 +93,8 @@ export interface SyncInfo {
   slot_state: SlotState
   hint?: string
 }
+
+export type TraceResult =
+  | { found: false }
+  | { found: true; kind: 'album' | 'note'; target_id: string; slot: number | null; title: string;
+      mode: 'group' | 'individual'; exposed_count: number; completed_at: string | null; confidence: number }

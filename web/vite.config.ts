@@ -13,7 +13,7 @@ function mockPlugin(): Plugin {
         let raw = ''
         req.on('data', (c) => { raw += c })
         req.on('end', () => {
-          const body = raw ? JSON.parse(raw) : undefined
+          const body = raw && String(req.headers['content-type']).startsWith('application/json') ? JSON.parse(raw) : undefined
           const r = handle(req.method ?? 'GET', url, body, req.headers.cookie ?? '', String(req.headers['x-csrf-token'] ?? ''))
           const headers = r.headers ?? {}
           const isText = typeof r.body === 'string'

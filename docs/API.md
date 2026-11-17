@@ -38,6 +38,7 @@
 - 게이트웨이
   - `POST /api/photoguard/start` `{kind:"album"|"note", target_id}` → `{url, slot}`. 앨범은 서버가 다음 순번을 정해 `pending` 행을 뒤에 붙인다 (pending 포함 5장이면 409). 서버가 게이트웨이 `POST /api/v1/sessions`를 호출(앨범: `modes:["group","individual"]` — 단체/개별은 교사가 게이트웨이 화면에서 고른다, children=반 전체(동의 상태 매핑: granted/denied/행 없음→unknown); 알림장: `modes:["individual"]`, children=[대상 원아]). 앨범의 개별 사진(`photos.mode`)은 보이는 아이의 가족에게만 보이고 장수에도 들지 않는다. 알림장은 `photo_state` `pending`(slot null).
   - `GET /api/photoguard/return?photoguard_session=&photoguard_result=&photoguard_state=` → `{kind, target_id, slot, result, stored:boolean}` (stored는 콜백 수신 기록 기준)
+  - `POST /api/photoguard/trace` (교사, 본문 = JPEG·PNG 원본 ≤10MiB) → 게이트웨이 `/api/v1/trace`로 출처 조회 → `{found:false}` 또는 `{found:true, kind, target_id, slot, title, mode, exposed_count, completed_at, confidence}`. 다른 반 세션이면 `found:false`, 사진은 저장하지 않는다
   - `POST /api/photoguard/sync` `{kind, target_id, slot?}` → `{kind, target_id, slot, slot_state:"empty"|"pending"|"stored", hint?}`. 팝업이 복귀 없이 닫혔을 때, 그리고 pending 칸의 "상태 확인"에서 호출. 내 반 대상이 아니거나 칸에 세션이 없으면 404. 세션이 아직 `created`이고 콜백 기록이 없으면 게이트웨이 `GET /api/v1/sessions/{id}`(연동가이드 §5)로 상태를 읽어 `cancelled/expired/failed`→칸 비움·세션 종결, `created/opened`→**취소로 간주**(이 화면에 살아 있는 팝업이 없으므로) 칸 비움·세션 종결(뒤늦은 콜백은 409), `processing`→pending 유지 + `hint:"처리 중"`, `delivered/delivery_unknown`→pending 유지 + `hint:"확인 중"`(콜백이 곧 올 수 있음). 저장 여부는 항상 콜백 기록으로만 확정한다.
 
 ## 팝업 흐름 (PG 결제창 방식)

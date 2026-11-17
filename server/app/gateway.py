@@ -66,3 +66,16 @@ async def verify_callback(request: Request) -> tuple[dict, bytes, str]:
         log.warning("callback rejected reason=%s delivery=%s", exc, delivery)
         raise BAD from None
     return data, photo, hashlib.sha256(payload_bytes + photo).hexdigest()
+
+
+def trace(photo: bytes, mime: str) -> dict:
+    """POST /api/v1/trace (연동가이드 §9) → {"found": False} 또는 {"found": True, "session_id", ...}."""
+    try:
+        return _pg().trace(photo, mime)
+    except sdk.GatewayError as exc:
+        log.warning("gateway trace failed status=%d", exc.status)
+        if exc.status == 429:
+            raise AppError(429, "RATE_LIMITED", "조회가 너무 잦아요. 1분 뒤에 다시 시도해 주세요.") from None
+        if exc.status in (400, 413, 415, 422):
+            raise AppError(400, "BAD_REQUEST", "사진을 읽지 못했어요. 10MB 이하 JPEG·PNG인지 확인해 주세요.") from None
+        raise UPSTREAM from None

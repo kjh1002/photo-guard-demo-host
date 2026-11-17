@@ -4,6 +4,7 @@ import type { FaceShare, Me } from './api/types'
 import { ErrorNote, Loading } from './ui'
 import { errMsg, go, useLoad, useRoute } from './lib'
 import { Login, Signup } from './pages/Auth'
+import { TeacherTrace } from './pages/TeacherTrace'
 import { ParentAlbum, ParentAlbums, ParentNote, ParentNotes } from './pages/Parent'
 import { MyPage } from './pages/My'
 import { TeacherAlbumCompose, TeacherAlbums, TeacherNewAlbum } from './pages/TeacherAlbum'
@@ -41,7 +42,7 @@ export default function App() {
   const logout = async () => { await api.logout(); setMe(null); go('/login') }
   const home = me.role === 'teacher' ? '/t/albums' : '/albums'
   const nav = me.role === 'teacher'
-    ? [['/t/albums', '앨범'], ['/t/notes', '알림장']]
+    ? [['/t/albums', '앨범'], ['/t/notes', '알림장'], ['/t/trace', '유출 조회']]
     : [['/albums', '앨범'], ['/notes', '알림장']]
 
   return (
@@ -73,6 +74,7 @@ function Routes({ route, me, home, refresh }: { route: string; me: Me; home: str
     if (seg[1] === 'notes' && seg[2] === 'new') return <TeacherNoteCompose id={null} key="new" />
     if (seg[1] === 'notes' && seg[2]) return <TeacherNoteCompose id={seg[2]} key={seg[2]} />
     if (seg[1] === 'notes') return <TeacherNotes />
+    if (seg[1] === 'trace') return <TeacherTrace />
   }
   if (!teacher) {
     if (seg[0] === 'albums' && seg[1]) return <ParentAlbum id={seg[1]} />

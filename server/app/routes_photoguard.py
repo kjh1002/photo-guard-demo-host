@@ -7,6 +7,7 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,6 +36,7 @@ RESULTS = Literal["delivered", "delivery_unknown", "failed", "cancelled", "expir
 RESET_RESULTS = {"failed", "cancelled", "expired"}
 GATEWAY_STATES = {"created", "opened", "processing", "delivered", "delivery_unknown", *RESET_RESULTS}
 JPEG_MAGIC = b"\xff\xd8\xff"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 class StartIn(Strict):
@@ -147,6 +149,33 @@ def _allowed_child_ids(db: Session, gs: GatewaySession) -> set[int]:
         album = db.get(Album, gs.target_id)
         return set(db.scalars(select(Child.id).where(Child.class_name == album.class_name)))
     return {db.get(Note, gs.target_id).child_id}
+
+
+@router.post("/photoguard/trace")
+async def trace(request: Request, user: User = Depends(require_teacher), db: Session = Depends(get_db)):
+    """유출 의심 사진(본문 = 이미지 원본)의 출처를 게이트웨이에 묻고, 내 반의 앨범·알림장 칸으로 바꿔 돌려준다.
+    사진은 저장하지 않는다. 다른 반 세션이면 찾지 못한 것으로 답한다."""
+    photo = await request.body()
+    mime = "image/jpeg" if photo.startswith(JPEG_MAGIC) else "image/png" if photo.startswith(PNG_MAGIC) else None
+    if mime is None:
+        raise AppError(400, "BAD_REQUEST", "JPEG·PNG 사진만 조회할 수 있어요.")
+    found = await run_in_threadpool(gateway.trace, photo, mime)
+    del photo
+    gs = db.get(GatewaySession, found.get("session_id")) if found.get("found") else None
+    if gs is None:
+        return {"found": False}
+    if gs.kind == "album":
+        album = db.get(Album, gs.target_id)
+        title, class_name = (album.title, album.class_name) if album else ("", None)
+    else:
+        note = db.get(Note, gs.target_id)
+        child = db.get(Child, note.child_id) if note else None
+        title, class_name = (note.title, child.class_name) if child else ("", None)
+    if class_name != user.class_name:
+        return {"found": False}
+    return {"found": True, "kind": gs.kind, "target_id": gs.target_id, "slot": gs.slot, "title": title,
+            "mode": found.get("mode"), "exposed_count": found.get("exposed_count"),
+            "completed_at": found.get("completed_at"), "confidence": found.get("confidence")}
 
 
 @router.get("/photoguard/return")

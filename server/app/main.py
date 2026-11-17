@@ -24,6 +24,8 @@ if not log.handlers:  # 앱 로그만. Uvicorn access log는 끈다(쿼리스트
 MAX_BODY_BYTES = 64 * 1024  # JSON 요청 실제 수신 바이트 상한
 MAX_CALLBACK_BYTES = 12 * 1024 * 1024  # 콜백 multipart만 (사진 ≤10MiB + 부가)
 CALLBACK_PATH = "/api/photoguard/callback"
+TRACE_PATH = "/api/photoguard/trace"
+MAX_TRACE_BYTES = 10 * 1024 * 1024  # 게이트웨이 trace 상한과 같다
 UNSAFE = {"POST", "PUT", "DELETE", "PATCH"}
 SECURITY_HEADERS = (
     (b"x-content-type-options", b"nosniff"),
@@ -52,7 +54,7 @@ class SecurityMiddleware:
             return
         path, method = scope["path"], scope["method"]
         headers = {k: v for k, v in scope.get("headers", ())}
-        limit = MAX_CALLBACK_BYTES if path == CALLBACK_PATH else MAX_BODY_BYTES
+        limit = {CALLBACK_PATH: MAX_CALLBACK_BYTES, TRACE_PATH: MAX_TRACE_BYTES}.get(path, MAX_BODY_BYTES)
         received = 0
         started = False
 

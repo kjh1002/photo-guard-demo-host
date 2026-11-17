@@ -1,5 +1,5 @@
 import { CONSENT_TEXT, CONSENT_TEXT_VERSION } from '../consentText'
-import type { Album, AlbumRow, Child, ClassChild, Consent, FaceShare, Me, Note, NoteRow, ReturnInfo, SyncInfo } from './types'
+import type { Album, AlbumRow, Child, ClassChild, Consent, FaceShare, Me, Note, NoteRow, ReturnInfo, SyncInfo, TraceResult } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -19,13 +19,14 @@ export const setUnauthorizedHandler = (fn: (() => void) | null) => { onUnauthori
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const blob = body instanceof Blob
+  if (body !== undefined && !blob) headers['Content-Type'] = 'application/json'
   if (method !== 'GET') headers['X-CSRF-Token'] = csrf
   const res = await fetch(path, {
     method,
     headers,
     credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : blob ? body : JSON.stringify(body),
   })
   const text = await res.text()
   let data: unknown = null
@@ -85,4 +86,5 @@ export const api = {
   photoguardSync: (b: { kind: 'album' | 'note'; target_id: string; slot?: number }) => post<SyncInfo>('/api/photoguard/sync', b),
   photoguardReturn: (params: { photoguard_session: string; photoguard_result: string; photoguard_state: string }) =>
     get<ReturnInfo>('/api/photoguard/return' + q(params)),
+  photoguardTrace: (photo: File) => post<TraceResult>('/api/photoguard/trace', photo),
 }
