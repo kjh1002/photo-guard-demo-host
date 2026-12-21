@@ -4,7 +4,9 @@
 
 구성: [Backend](https://github.com/kjh1002/photo-guard-be) · [Frontend](https://github.com/kjh1002/photo-guard-fe) · [제휴사 데모](https://github.com/kjh1002/photo-guard-demo-host)
 
-맡은 일(37개 중 18개 커밋): FastAPI 서버 골격, 게이트웨이 팝업 연동과 제휴사 SDK 적용, 시드·시험·CI. 화면 개편과 유출 조회 화면은 naooung이 했습니다.
+## 맡은 일
+
+37개 커밋 중 18개를 작성했습니다. 게이트웨이를 실제 제휴사처럼 불러 쓰는 서버를 만들고, 결제창처럼 팝업으로 열었다가 결과를 받아 앨범에 싣는 흐름을 붙였습니다. 화면 개편과 유출 조회 화면은 naooung이 했습니다.
 
 ---
 
